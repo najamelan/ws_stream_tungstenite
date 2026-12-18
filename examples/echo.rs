@@ -19,7 +19,7 @@ async fn main()
 	// flexi_logger::Logger::with_str( "echo=trace, ws_stream_tungstenite=debug, tungstenite=warn, tokio_tungstenite=warn, tokio=warn" ).start().unwrap();
 
 	let addr: SocketAddr = env::args().nth(1).unwrap_or_else( || "127.0.0.1:3212".to_string() ).parse().unwrap();
-	println!( "server task listening at: {}", &addr );
+	println!( "server task listening at: {}", addr );
 
 	let socket = TcpListener::bind(&addr).await.unwrap();
 

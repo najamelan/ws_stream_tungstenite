@@ -1,16 +1,16 @@
 use
 {
-	crate :: { import::*, WsEvent, WsErr } ,
-	super :: { notifier::Notifier        } ,
+	crate           :: { import::*, WsErr, WsEvent } ,
+	super::notifier :: { Notifier                  } ,
 };
 
 
 // Unit tests for closer. Sending in several times when there is back pressure is tested in the
 // integration test send_text_backpressure in this crate, so I haven't made a specific test here.
 //
-#[ cfg(test) ] mod closer_send     ;
-#[ cfg(test) ] mod notify_errors   ;
-#[ cfg(test) ] mod no_double_close ;
+#[ cfg( test ) ] mod closer_send;
+#[ cfg( test ) ] mod notify_errors;
+#[ cfg( test ) ] mod no_double_close;
 
 
 // Keep track of our state so we can progress through it if the sink returns pending.
@@ -27,23 +27,18 @@ enum State
 	// is not ready to receive more data, store it here for now and try again to do this first on each
 	// read or write from the user.
 	//
-	Closing(CloseFrame),
+	Closing( CloseFrame ),
 
 	// When we are closing, and the sink says yes to poll_ready, but it says Pending to flush, we store that
 	// fact, so we will continue trying to flush on subsequent operations.
 	//
-	Flushing,
-
-
-	SinkError,
+	Flushing  ,
+	SinkError ,
 
 	// We have finished sending a close frame, so we shouldn't do anything anymore.
 	//
 	Closed,
 }
-
-
-
 
 
 
@@ -62,21 +57,22 @@ pub(super) struct Closer
 }
 
 
+
 impl Closer
 {
 	pub(super) fn new() -> Self
 	{
-		Self{ state: State::Ready }
+		Self { state: State::Ready }
 	}
-
 
 
 	pub(super) fn queue( &mut self, frame: CloseFrame ) -> Result<(), ()>
 	{
 		if self.state != State::Ready
 		{
-			return Err(())
+			return Err(());
 		}
+
 
 		self.state = State::Closing( frame );
 		Ok(())
@@ -91,13 +87,12 @@ impl Closer
 	//
 	pub(super) fn run
 	(
-		mut self   : Pin<&mut Self>                                         ,
-		mut socket : impl Sink<tungstenite::Message, Error=TungErr> + Unpin ,
-		    ph     : &mut Notifier                                          ,
-		    cx     : &mut Context<'_>	                                      ,
+		mut self  : Pin<&mut Self>                                           ,
+		mut socket: impl Sink<tungstenite::Message, Error = TungErr> + Unpin ,
+		ph        : &mut Notifier                                            ,
+		cx        : &mut Context<'_>                                         ,
 	)
 		-> Poll< Result<(), ()> >
-
 	{
 		match &self.state
 		{
@@ -107,61 +102,55 @@ impl Closer
 
 			State::Closing( frame ) =>
 			{
-				let ready = Pin::new( &mut socket ).as_mut().poll_ready( cx );
+				let ready = Pin::new( &mut socket ).as_mut().poll_ready(cx);
 
 				match ready
 				{
-					Poll::Pending =>
-					{
-						Poll::Pending
-					}
+					Poll::Pending => Poll::Pending,
 
-					Poll::Ready(Err(e)) =>
+					Poll::Ready( Err(e) ) =>
 					{
-						ph.queue( WsEvent::Error( Arc::new( e.into() )) );
+						ph.queue( WsEvent::Error(Arc::new(e.into())) );
 
 						self.state = State::SinkError;
 						Err(()).into()
 					}
 
-					Poll::Ready(Ok(())) =>
+					Poll::Ready( Ok(()) ) =>
 					{
 						// Send the frame
 						//
-						if let Err(e) = Pin::new( &mut socket ).as_mut().start_send( TungMessage::Close( Some(frame.clone()) ) )
+						if let Err(e) = Pin::new( &mut socket ).as_mut().start_send( TungMessage::Close(Some(frame.clone())) )
 						{
-							ph.queue( WsEvent::Error( Arc::new( e.into() )) );
+							ph.queue( WsEvent::Error(Arc::new(e.into())) );
 
 							self.state = State::SinkError;
 						}
 
+
 						// Flush
 						//
-						match Pin::new( &mut socket ).as_mut().poll_flush( cx )
+						match Pin::new( &mut socket ).as_mut().poll_flush(cx)
 						{
 							Poll::Pending =>
 							{
 								self.state = State::Flushing;
-
 								Poll::Pending
 							}
 
 							// We are really done
 							//
-							Poll::Ready(Ok(())) =>
+							Poll::Ready( Ok(()) ) =>
 							{
 								self.state = State::Closed;
-
 								Ok(()).into()
 							}
 
-
-							Poll::Ready(Err(e)) =>
+							Poll::Ready( Err(e) ) =>
 							{
-								ph.queue( WsEvent::Error( Arc::new( e.into() )) );
+								ph.queue( WsEvent::Error(Arc::new(e.into())) );
 
 								self.state = State::SinkError;
-
 								Err(()).into()
 							}
 						}
@@ -169,36 +158,31 @@ impl Closer
 				}
 			}
 
-
 			State::Flushing =>
 			{
 				// Flush
 				//
-				match Pin::new( &mut socket ).as_mut().poll_flush( cx )
+				match Pin::new( &mut socket ).as_mut().poll_flush(cx)
 				{
 					Poll::Pending =>
 					{
 						self.state = State::Flushing;
-
 						Poll::Pending
 					}
 
 					// We are really done
 					//
-					Poll::Ready(Ok(())) =>
+					Poll::Ready( Ok(()) ) =>
 					{
 						self.state = State::Closed;
-
 						Err(()).into()
 					}
 
-
-					Poll::Ready(Err(e)) =>
+					Poll::Ready( Err(e) ) =>
 					{
-						ph.queue( WsEvent::Error( Arc::new( WsErr::from(e) )) );
+						ph.queue( WsEvent::Error(Arc::new(WsErr::from(e))) );
 
 						self.state = State::SinkError;
-
 						Err(()).into()
 					}
 				}
@@ -206,4 +190,3 @@ impl Closer
 		}
 	}
 }
-

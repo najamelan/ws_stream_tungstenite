@@ -1,4 +1,4 @@
-use crate::{ import::*, tung_websocket::TungWebSocket, WsEvent, WsErr };
+use crate::{ import::*, tung_websocket::TungWebSocket, WsErr, WsEvent };
 
 
 /// Takes a [`WebSocketStream`](async_tungstenite::WebSocketStream) and implements futures `AsyncRead`/`AsyncWrite`/`AsyncBufRead`.
@@ -37,8 +37,8 @@ use crate::{ import::*, tung_websocket::TungWebSocket, WsEvent, WsErr };
 //
 pub struct WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 {
-	inner: IoStream< TungWebSocket<S>, Bytes >,
-	buffer_size: usize,
+	inner      : IoStream< TungWebSocket<S>, Bytes > ,
+	buffer_size: usize                               ,
 }
 
 
@@ -54,8 +54,8 @@ impl<S> WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 
 		Self
 		{
-			buffer_size,
-			inner      : IoStream::new( TungWebSocket::new( inner ) ),
+			buffer_size                                             ,
+			inner      : IoStream::new( TungWebSocket::new(inner) ) ,
 		}
 	}
 }
@@ -76,20 +76,26 @@ impl<S> AsyncWrite for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpi
 {
 	fn poll_write( mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8] ) -> Poll< io::Result<usize> >
 	{
-		let buffer_size = std::cmp::min(self.buffer_size, buf.len());
-		AsyncWrite::poll_write( Pin::new( &mut self.inner ), cx, &buf[..buffer_size] )
+		let buffer_size = std::cmp::min( self.buffer_size, buf.len() );
+
+		AsyncWrite::poll_write( Pin::new(&mut self.inner), cx, &buf[..buffer_size] )
 	}
 
 
-	fn poll_write_vectored( mut self: Pin<&mut Self>, cx: &mut Context<'_>, bufs: &[ IoSlice<'_> ] ) -> Poll< io::Result<usize> >
+
+	fn poll_write_vectored( mut self: Pin<&mut Self>, cx: &mut Context<'_>, bufs: &[IoSlice<'_>] )
+
+		-> Poll< io::Result<usize> >
 	{
 		let mut take_size = 0;
 		let mut seen_size = 0;
-		let mut next = 1;
+		let mut next      = 1;
+
 
 		for (i, buf) in bufs.iter().enumerate()
 		{
 			let len = buf.len();
+
 			seen_size += len;
 
 			// If this buffer does not fit entirely
@@ -97,8 +103,10 @@ impl<S> AsyncWrite for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpi
 			if take_size + len > self.buffer_size { break; }
 
 			take_size += len;
-			next  = i+1;
+
+			next = i + 1;
 		}
+
 
 		// TODO: scenarios to test:
 		// - 1 buffer, empty
@@ -106,41 +114,45 @@ impl<S> AsyncWrite for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpi
 		// - 1 buffer, too big
 		// - several buffers, some early ones are empty
 		// - several buffers, first one is smaller than self.buffer_size
-
 		// There is no data at all
 		//
-		if seen_size == 0 { return Poll::Ready(Ok(0)); }
+		if seen_size == 0
+		{
+			return Poll::Ready( Ok(0) );
+		}
+
 
 		// If the first non-empty buffer is too big, let poll_write take the right amount out of it.
 		//
 		if take_size == 0
 		{
-			return AsyncWrite::poll_write( self, cx, bufs[next-1].get(0..).expect("index 0 not to be out of bounds") );
+			return AsyncWrite::poll_write( self, cx, bufs[next - 1].get(0..).expect("index 0 not to be out of bounds") );
 		}
+
 
 		// If we can fill from multiple buffers, we don't try to split any buffer, just take buffers as long as they
 		// fit entirely.
 		//
-		AsyncWrite::poll_write_vectored( Pin::new( &mut self.inner ), cx, &bufs[0..next] )
+		AsyncWrite::poll_write_vectored( Pin::new(&mut self.inner), cx, &bufs[0..next] )
 	}
+
 
 
 	fn poll_flush( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll< io::Result<()> >
 	{
-		AsyncWrite::poll_flush( Pin::new( &mut self.inner ), cx )
+		AsyncWrite::poll_flush( Pin::new(&mut self.inner), cx )
 	}
 
 
 	fn poll_close( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll< io::Result<()> >
 	{
-		Pin::new( &mut self.inner ).poll_close( cx )
+		Pin::new( &mut self.inner ).poll_close(cx)
 	}
 }
 
 
 
 #[ cfg( feature = "tokio_io" ) ]
-//
 #[ cfg_attr( nightly, doc(cfg( feature = "tokio_io" )) ) ]
 //
 impl<S> TokAsyncWrite for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpin
@@ -151,57 +163,61 @@ impl<S> TokAsyncWrite for WsStream<S> where S: AsyncRead + AsyncWrite + Send + U
 	//
 	fn poll_write( mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8] ) -> Poll< io::Result<usize> >
 	{
-		TokAsyncWrite::poll_write( Pin::new( &mut self.inner ), cx, buf )
+		TokAsyncWrite::poll_write( Pin::new(&mut self.inner), cx, buf )
 	}
 
 
 	fn poll_flush( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll< io::Result<()> >
 	{
-		TokAsyncWrite::poll_flush( Pin::new( &mut self.inner ), cx )
+		TokAsyncWrite::poll_flush( Pin::new(&mut self.inner), cx )
 	}
 
 
 	fn poll_shutdown( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll< io::Result<()> >
 	{
-		Pin::new( &mut self.inner ).poll_close( cx )
+		Pin::new( &mut self.inner ).poll_close(cx)
 	}
 }
 
 
 
-impl<S> AsyncRead  for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpin
+impl<S> AsyncRead for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 {
 	fn poll_read( mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut [u8] ) -> Poll< io::Result<usize> >
 	{
-		AsyncRead::poll_read( Pin::new( &mut self.inner), cx, buf )
+		AsyncRead::poll_read( Pin::new(&mut self.inner), cx, buf )
 	}
 
-	fn poll_read_vectored( mut self: Pin<&mut Self>, cx: &mut Context<'_>, bufs: &mut [IoSliceMut<'_>] ) -> Poll< io::Result<usize> >
+
+	fn poll_read_vectored( mut self: Pin<&mut Self>, cx: &mut Context<'_>, bufs: &mut [IoSliceMut<'_>] )
+
+		-> Poll< io::Result<usize> >
 	{
-		AsyncRead::poll_read_vectored( Pin::new( &mut self.inner), cx, bufs )
+		AsyncRead::poll_read_vectored( Pin::new(&mut self.inner), cx, bufs )
 	}
 }
 
 
+
 #[ cfg( feature = "tokio_io" ) ]
-//
 #[ cfg_attr( nightly, doc(cfg( feature = "tokio_io" )) ) ]
 //
 impl<S> TokAsyncRead for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 {
-	fn poll_read( mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut tokio::io::ReadBuf<'_> ) -> Poll< io::Result<()> >
+	fn poll_read( mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut tokio::io::ReadBuf<'_> )
+
+		-> Poll< io::Result<()> >
 	{
-		TokAsyncRead::poll_read( Pin::new( &mut self.inner), cx, buf )
+		TokAsyncRead::poll_read( Pin::new(&mut self.inner), cx, buf )
 	}
 }
-
 
 
 impl<S> AsyncBufRead for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 {
 	fn poll_fill_buf( self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll< io::Result<&[u8]> >
 	{
-		Pin::new( &mut self.get_mut().inner ).poll_fill_buf( cx )
+		Pin::new( &mut self.get_mut().inner ).poll_fill_buf(cx)
 	}
 
 
@@ -212,12 +228,12 @@ impl<S> AsyncBufRead for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Un
 }
 
 
-
-impl<S> Observable< WsEvent > for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpin
+impl<S> Observable<WsEvent> for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 {
 	type Error = WsErr;
 
-	fn observe( &mut self, options: ObserveConfig< WsEvent > ) -> Observe< '_, WsEvent, Self::Error >
+
+	fn observe( &mut self, options: ObserveConfig<WsEvent> ) -> Observe<'_, WsEvent, Self::Error>
 	{
 		self.inner.observe( options )
 	}

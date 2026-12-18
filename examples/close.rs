@@ -2,29 +2,25 @@
 //
 use
 {
-	ws_stream_tungstenite  :: { *                                                          } ,
-	futures                :: { TryFutureExt, StreamExt, SinkExt, join, executor::block_on } ,
-	asynchronous_codec     :: { LinesCodec, Framed                                         } ,
-	tokio                  :: { net::{ TcpListener }                                       } ,
-	futures                :: { FutureExt, select, future::{ ok, ready }                   } ,
-	async_tungstenite      :: { accept_async, tokio::{ TokioAdapter, connect_async }       } ,
-	url                    :: { Url                                                        } ,
-	tracing               :: { *                                                           } ,
-	std                    :: { time::Duration                                             } ,
-	futures_timer          :: { Delay                                                      } ,
-	pin_utils              :: { pin_mut                                                    } ,
+	async_tungstenite     :: { accept_async, tokio::{ connect_async, TokioAdapter } } ,
+	asynchronous_codec    :: { Framed, LinesCodec                                   } ,
+	futures               :: { executor::block_on, future::{ ok, ready }, join      } ,
+	futures               :: { select, FutureExt, SinkExt, StreamExt, TryFutureExt  } ,
+	futures_timer         :: { Delay                                                } ,
+	pin_utils             :: { pin_mut                                              } ,
+	std::time             :: { Duration                                             } ,
+	tokio::net            :: { TcpListener                                          } ,
+	tracing               :: { *                                                    } ,
+	url                   :: { Url                                                  } ,
+	ws_stream_tungstenite :: { *                                                    } ,
 };
-
 
 
 fn main()
 {
-	block_on( async
-	{
-		join!( server(), client() );
-
-	});
+	block_on( async { join!( server(), client() ); } );
 }
+
 
 
 // Server task.
@@ -32,18 +28,16 @@ fn main()
 //
 async fn server()
 {
-	let socket = TcpListener::bind( "127.0.0.1:3012" ).await.unwrap();
-
-	let (tcp, _peer_addr) = socket.accept().await.expect( "1 connection" );
-	let s   = accept_async( TokioAdapter::new(tcp) ).await.expect( "ws handshake" );
-	let ws  = WsStream::new( s );
-
+	let socket                 = TcpListener::bind( "127.0.0.1:3012" ).await.unwrap();
+	let (tcp, _peer_addr)      = socket.accept().await.expect( "1 connection" );
+	let s                      = accept_async( TokioAdapter::new(tcp) ).await.expect( "ws handshake" );
+	let ws                     = WsStream::new(s);
 	let (mut sink, mut stream) = Framed::new( ws, LinesCodec {} ).split();
 
 
 	// Loop over incoming websocket messages. When this loop ends, we can safely drop the tcp connection.
 	//
-	while let Some( msg ) = stream.next().await
+	while let Some(msg) = stream.next().await
 	{
 		let msg = match msg
 		{
@@ -58,7 +52,7 @@ async fn server()
 				continue;
 			}
 
-			Ok(m) => m,
+			Ok(m) => m
 		};
 
 
@@ -74,7 +68,6 @@ async fn server()
 			Err(e) =>
 			{
 				error!( "Server error happend on send: {}", e );
-
 				break;
 			}
 		}
@@ -88,11 +81,11 @@ async fn server()
 		//
 		// debug!( "close server side" );
 		// sink.close().await.expect( "close out" );
-
 		// If the remote decides to close, the websocket close handshake will be handled
 		// automatically for you and the stream will return None once that's finished, so you can
 		// drop the connection.
 	}
+
 
 	// This allows us to test that the client doesn't hang if the server doesn't close the connection
 	// in a timely matter. When uncommenting this line you will see the order of shutdown reverse.
@@ -103,14 +96,14 @@ async fn server()
 }
 
 
+
 // We make requests to the server and receive responses.
 //
 async fn client()
 {
 	let url    = Url::parse( "ws://127.0.0.1:3012" ).unwrap();
-	let socket = ok( url ).and_then( connect_async ).await.expect( "ws handshake" );
+	let socket = ok(url).and_then( connect_async ).await.expect( "ws handshake" );
 	let ws     = WsStream::new( socket.0 );
-
 
 	// This is a bit unfortunate, but the websocket specs say that the server should
 	// close the underlying tcp connection. Hovever, since are the client, we want to
@@ -122,10 +115,8 @@ async fn client()
 	// to close or because the server has already closed and the stream already returned
 	// None.
 	//
-	let mut our_shutdown = false;
-
-	let (mut sink, mut stream) = Framed::new( ws, LinesCodec {} ).split();
-
+	let mut our_shutdown           = false;
+	let     (mut sink, mut stream) = Framed::new( ws, LinesCodec {} ).split();
 
 	// Do some actual business logic
 	// This could run in a separate task.
@@ -133,7 +124,7 @@ async fn client()
 	sink.send( "Hi from client\n".to_string() ).await.expect( "send request" );
 
 
-	while let Some( msg ) = stream.next().await
+	while let Some(msg) = stream.next().await
 	{
 		let msg = match msg
 		{
@@ -148,7 +139,7 @@ async fn client()
 				continue;
 			}
 
-			Ok(m) => m,
+			Ok(m) => m
 		};
 
 
@@ -161,7 +152,9 @@ async fn client()
 		// returned None.
 		//
 		debug!( "close client side" );
+
 		sink.close().await.expect( "close out" );
+
 		our_shutdown = true;
 		break;
 	}
@@ -182,18 +175,12 @@ async fn client()
 
 		// select over timer and end of stream
 		//
-		select!
-		{
+		select! {
 			_ = timeout    => {}
 			_ = stream_end => {}
 		}
 	}
 
+
 	info!( "client end" );
 }
-
-
-
-
-
-

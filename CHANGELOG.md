@@ -22,6 +22,15 @@
 
 ### Fixed
 
+  - **SECURITY**: a remote sending many pings, pongs or other messages without data at once could crash the
+    process with a stack overflow, which aborts it. On a 2 MiB stack (a tokio worker thread), 100 000 empty pings,
+    about 600 KB, were enough in a release build, and 1000 in a debug build. Reading now handles them in a loop,
+    and gives other tasks a turn after 128 of them.
+  - When the remote sent a message or frame bigger than `max_message_size` or `max_frame_size`, the stream ended
+    without a close frame. We now send close code 1009 (message too big).
+  - `WsEvent::Closed` was never sent.
+  - As the client, writing after the server sent its close frame but before the stream ended returned
+    `io::ErrorKind::Other` and logged that it's a bug. It returns `io::ErrorKind::NotConnected` now.
   - `write_vectored` returned `Ok(0)` when empty buffers came before one too big for a single message,
     so `write_all` failed with `WriteZero`.
   - When you set `max_write_buffer_size` on the websocket, writes of that size failed with an error

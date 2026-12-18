@@ -19,7 +19,7 @@ async fn notify_errors()
 		let mut sink   = ATungSocket::from_raw_socket( sc, Role::Server, None ).await.split().0;
 		let mut stream = ATungSocket::from_raw_socket( cs, Role::Client, None ).await.split().1;
 		let mut notif  = Notifier::new();
-		let mut events = notif.observe( ObserveConfig::default() ).await.expect( "observe server" );
+		let mut events = notif.observe( ObserveConfig::default() ).expect( "observe server" );
 		let mut closer = Closer::new();
 		let     waker  = noop_waker();
 		let mut cx     = Context::from_waker( &waker );
@@ -27,7 +27,7 @@ async fn notify_errors()
 
 		let writer = async
 		{
-			sink.close().await.expect( "close sink" );
+			SinkExt::close( &mut sink ).await.expect( "close sink" );
 
 			closer.queue( CloseFrame { code: CloseCode::Unsupported, reason: "tada".into() } ).expect( "queue close" );
 

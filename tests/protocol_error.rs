@@ -32,7 +32,7 @@ async fn protocol_error()
 
 
 		let mut server = WsStream::new(s);
-		let mut events = server.observe( ObserveConfig::default() ).await.expect( "observe" );
+		let mut events = server.observe( ObserveConfig::default() ).expect( "observe" );
 		let mut framed = Framed::new( server, LinesCodec {} );
 
 		assert!( framed.next().await.is_none() );

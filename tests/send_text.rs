@@ -32,7 +32,7 @@ async fn send_text()
 
 
 		let mut server = WsStream::new(s);
-		let mut events = server.observe( ObserveConfig::default() ).await.expect( "observe server" );
+		let mut events = server.observe( ObserveConfig::default() ).expect( "observe server" );
 		let mut framed = Framed::new( server, LinesCodec {} );
 		let     res    = framed.next().await;
 

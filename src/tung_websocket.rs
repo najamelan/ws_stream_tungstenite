@@ -329,7 +329,7 @@ impl<S: Unpin> Stream for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Sen
 					// This also means the remote sent a text message which isn't supported anyway, so we don't much care
 					// for the utf errors
 					//
-					TungErr::Utf8 =>
+					TungErr::Utf8(_) =>
 					{
 						let string = "Text messages are not supported";
 
@@ -567,7 +567,7 @@ fn to_io_error( err: TungErr ) -> io::Error
 
 		// This is an error specific to Text Messages that we don't use
 		//
-		TungErr::Utf8 => {
+		TungErr::Utf8(_) => {
 			error!( "TungErr::Utf8" );
 			io::ErrorKind::Other.into()
 		}
@@ -591,7 +591,7 @@ impl<S> Observable<WsEvent> for TungWebSocket<S> where S: AsyncRead + AsyncWrite
 	type Error = WsErr;
 
 
-	fn observe( &mut self, options: ObserveConfig<WsEvent> ) -> Observe<'_, WsEvent, Self::Error>
+	fn observe( &mut self, options: ObserveConfig<WsEvent> ) -> Result< Events<WsEvent>, Self::Error >
 	{
 		self.notifier.observe( options )
 	}

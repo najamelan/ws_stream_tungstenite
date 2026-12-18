@@ -69,7 +69,7 @@ async fn server( read_text: impl Future, steps: Progress<Step>, sc: Endpoint )
 
 	let     tws                    = WebSocketStream::from_raw_socket( sc, Role::Server, Some(conf) ).await;
 	let mut ws                     = WsStream::new(tws);
-	let mut events                 = ws.observe( ObserveConfig::default() ).await.expect( "observe server" );
+	let mut events                 = ws.observe( ObserveConfig::default() ).expect( "observe server" );
 	let     (mut sink, mut stream) = Framed::new( ws, LinesCodec {} ).split();
 
 

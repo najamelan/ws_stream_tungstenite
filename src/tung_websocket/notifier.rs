@@ -185,11 +185,10 @@ impl Observable<WsEvent> for Notifier
 	type Error = WsErr;
 
 
-	fn observe( &mut self, options: ObserveConfig<WsEvent> ) -> Observe<'_, WsEvent, Self::Error> { async move
+	fn observe( &mut self, options: ObserveConfig<WsEvent> ) -> Result< Events<WsEvent>, Self::Error >
 	{
-		self.pharos.observe( options ).await.map_err( Into::into )
-
-	}.boxed() }
+		self.pharos.observe( options ).map_err( Into::into )
+	}
 }
 
 
@@ -243,7 +242,7 @@ mod tests
 	async fn notifier_state_observers()
 	{
 		let mut not  = Notifier::new();
-		let mut evts = not.observe( Channel::Bounded(1).into() ).await.expect( "observe" );
+		let mut evts = not.observe( Channel::Bounded(1).into() ).expect( "observe" );
 
 		assert_eq!( State::Ready, not.state        );
 		assert_eq!( 0           , not.events.len() );

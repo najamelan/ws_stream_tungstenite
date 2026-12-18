@@ -233,7 +233,7 @@ impl<S> Observable<WsEvent> for WsStream<S> where S: AsyncRead + AsyncWrite + Se
 	type Error = WsErr;
 
 
-	fn observe( &mut self, options: ObserveConfig<WsEvent> ) -> Observe<'_, WsEvent, Self::Error>
+	fn observe( &mut self, options: ObserveConfig<WsEvent> ) -> Result< Events<WsEvent>, Self::Error >
 	{
 		self.inner.observe( options )
 	}

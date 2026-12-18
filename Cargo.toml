@@ -98,7 +98,6 @@ description = "Provide AsyncRead/AsyncWrite over Tungstenite WebSockets"
 documentation = "https://docs.rs/ws_stream_tungstenite"
 edition = "2024"
 exclude = ["tests", "examples", "ci", ".travis.yml", "TODO.md", "CONTRIBUTING.md", "ARCHITECTURE.md"]
-homepage = "https://github.com/najamelan/ws_stream_tungstenite"
 keywords = ["websocket", "tokio", "stream", "async", "futures"]
 license = "Unlicense"
 name = "ws_stream_tungstenite"

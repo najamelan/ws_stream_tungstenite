@@ -31,7 +31,6 @@ package:
   authors       : [ Naja Melan <najamelan@autistici.org> ]
   description   : Provide AsyncRead/AsyncWrite over Tungstenite WebSockets
   license       : Unlicense
-  homepage      : https://github.com/najamelan/ws_stream_tungstenite
   repository    : https://github.com/najamelan/ws_stream_tungstenite
   documentation : https://docs.rs/ws_stream_tungstenite
   readme        : README.md

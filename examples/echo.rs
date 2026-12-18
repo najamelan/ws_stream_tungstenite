@@ -26,7 +26,7 @@ async fn main()
 		.unwrap();
 
 
-	println!( "server task listening at: {}", &addr );
+	println!( "server task listening at: {}", addr );
 
 	let socket = TcpListener::bind( &addr ).await.unwrap();
 

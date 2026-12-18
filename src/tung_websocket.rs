@@ -178,205 +178,222 @@ impl<S: Unpin> Stream for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Sen
 	//
 	fn poll_next( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll< Option<Self::Item> >
 	{
-		// Events can provide back pressure with bounded channels. If this is pending, we don't
-		// do anything else that might generate more events before these have been delivered.
+		// Messages that don't produce data (eg. pings) are handled in a loop rather than with recursion, so a remote
+		// sending many of them can't overflow the stack. After BUDGET of them, yield to let other tasks run, so a
+		// remote sending them without pause can't keep this thread busy forever.
 		//
-		ready!( self.as_mut().check_notify(cx) );
+		const BUDGET: usize = 128;
+		let mut handled = 0;
 
-		// If we are in the middle of sending out a close frame, make sure that is finished before
-		// doing any further polling for incoming messages.
-		//
-		// After check_closer finishes it's own work, it calls check_notify because it might have
-		// added new events to the queue.
-		//
-		ready!( self.as_mut().check_closer(cx) );
-
-		// Never poll tungstenite if we already got note that the connection is ready to be dropped.
-		//
-		if self.state.contains( State::STREAM_CLOSED ) { return None.into(); }
-
-		// Do actual reading from stream.
-		//
-		let res = ready!( Pin::new(&mut self.inner).poll_next(cx) );
-
-		match res
+		loop
 		{
-			None =>
+			if handled == BUDGET
 			{
-				// if tungstenite is returning None here, we should no longer try to send a pending close frame.
-				//
-				self.state.remove( State::CLOSER_PEND );
-				self.state.insert( State::STREAM_CLOSED );
-
-				None.into()
+				cx.waker().wake_by_ref();
+				return Poll::Pending;
 			}
 
-			Some( Ok(msg) ) =>
+
+			handled += 1;
+
+			// Events can provide back pressure with bounded channels. If this is pending, we don't
+			// do anything else that might generate more events before these have been delivered.
+			//
+			ready!( self.as_mut().check_notify(cx) );
+
+			// If we are in the middle of sending out a close frame, make sure that is finished before
+			// doing any further polling for incoming messages.
+			//
+			// After check_closer finishes it's own work, it calls check_notify because it might have
+			// added new events to the queue.
+			//
+			ready!( self.as_mut().check_closer(cx) );
+
+			// Never poll tungstenite if we already got note that the connection is ready to be dropped.
+			//
+			if self.state.contains( State::STREAM_CLOSED ) { return None.into(); }
+
+			// Do actual reading from stream.
+			//
+			let res = ready!( Pin::new(&mut self.inner).poll_next(cx) );
+
+			return match res
 			{
-				match msg
+				None =>
 				{
-					TungMessage::Binary( bytes ) => Some(Ok( bytes )).into(),
-
-					TungMessage::Text(_) =>
-					{
-						self.queue_event( WsEvent::Error(Arc::new(WsErr::ReceivedText)) );
-
-						let string = "Text messages are not supported.";
-
-						// If this returns pending, we don't want to recurse, the task will be woken up.
-						//
-						ready!( self.as_mut().send_closeframe(CloseCode::Unsupported, string.into(), cx) );
-
-						// Continue to drive the event and the close handshake before returning.
-						//
-						self.poll_next(cx)
-					}
-
-					TungMessage::Close(opt) =>
-					{
-						self.queue_event( WsEvent::CloseFrame(opt) );
-
-						// Tungstenite will keep this stream around until the underlying connection closes.
-						// It's important we don't return None here so clients don't drop the underlying connection
-						// while the other end is still processing stuff, otherwise they receive a connection reset
-						// error and can't read any more data waiting to be processed.
-						//
-						self.poll_next(cx)
-					}
-
-					// Tungstenite will have answered it already
+					// if tungstenite is returning None here, we should no longer try to send a pending close frame.
 					//
-					TungMessage::Ping( data ) =>
+					self.state.remove( State::CLOSER_PEND );
+					self.state.insert( State::STREAM_CLOSED );
+
+					None.into()
+				}
+
+				Some( Ok(msg) ) =>
+				{
+					match msg
 					{
-						self.queue_event( WsEvent::Ping(data) );
+						TungMessage::Binary( bytes ) => Some(Ok( bytes )).into(),
 
-						self.poll_next(cx)
-					}
+						TungMessage::Text(_) =>
+						{
+							self.queue_event( WsEvent::Error(Arc::new(WsErr::ReceivedText)) );
 
-					TungMessage::Pong( data ) =>
-					{
-						self.queue_event( WsEvent::Pong(data) );
+							let string = "Text messages are not supported.";
 
-						self.poll_next(cx)
-					}
+							// If this returns pending, we don't want to loop, the task will be woken up.
+							//
+							ready!( self.as_mut().send_closeframe(CloseCode::Unsupported, string.into(), cx) );
 
-					TungMessage::Frame(_) =>
-					{
-						error!( "A Message::Frame(..) should be never occur from a read" );
-						Poll::Ready( Some(Err(io::ErrorKind::Other.into())) )
+							// Continue to drive the event and the close handshake before returning.
+							//
+							continue;
+						}
+
+						TungMessage::Close(opt) =>
+						{
+							self.queue_event( WsEvent::CloseFrame(opt) );
+
+							// Tungstenite will keep this stream around until the underlying connection closes.
+							// It's important we don't return None here so clients don't drop the underlying connection
+							// while the other end is still processing stuff, otherwise they receive a connection reset
+							// error and can't read any more data waiting to be processed.
+							//
+							continue;
+						}
+
+						// Tungstenite will have answered it already
+						//
+						TungMessage::Ping( data ) =>
+						{
+							self.queue_event( WsEvent::Ping(data) );
+							continue;
+						}
+
+						TungMessage::Pong( data ) =>
+						{
+							self.queue_event( WsEvent::Pong(data) );
+							continue;
+						}
+
+						TungMessage::Frame(_) =>
+						{
+							error!( "A Message::Frame(..) should be never occur from a read" );
+							Poll::Ready( Some(Err(io::ErrorKind::Other.into())) )
+						}
 					}
 				}
-			}
 
-			Some( Err(err) ) =>
-			{
-				// See the wildcard at the bottom for why we need this.
-				//
-				#[ allow( clippy::wildcard_in_or_patterns ) ]
-				//
-				match err
+				Some( Err(err) ) =>
 				{
-					// Just return None, as no more data will come in.
-					// This can mean tungstenite state is Terminated and we can safely drop the underlying connection.
-					// Note that tungstenite only set's this on the client after the server has closed the underlying
-					// connection, to comply with the RFC.
+					// See the wildcard at the bottom for why we need this.
 					//
-					TungErr::ConnectionClosed |
-					TungErr::AlreadyClosed   =>
+					#[ allow( clippy::wildcard_in_or_patterns ) ]
+					//
+					match err
 					{
-						self.state.insert( State::STREAM_CLOSED );
-
-						self.queue_event( WsEvent::Closed );
-						self.poll_next( cx )
-					}
-
-
-					// This generally means the underlying transport is broken. Tungstenite will keep bubbling up the
-					// same error over and over, consider this fatal.
-					//
-					TungErr::Io(e) =>
-					{
-						self.state.insert( State::STREAM_CLOSED );
-						self.queue_event( WsEvent::Error(Arc::new( WsErr::from( io::Error::from(e.kind()) ) )) );
-
-						Some(Err(e)).into()
-					}
-
-
-					// In principle this can fail. If the sendqueue of tungstenite is full, it will return
-					// an error and the close frame will stay in the Send future, or in the buffer of the
-					// compat sink, but the point is that it's impossible to create a full send queue with
-					// the API we provide.
-					//
-					// On every call to write on WsStream, we create a full ws message and the poll_write
-					// only
-					//
-					TungErr::Protocol( ref proto_err ) =>
-					{
-						// If this returns pending, we don't want to recurse, the task will be woken up.
+						// Just return None, as no more data will come in.
+						// This can mean tungstenite state is Terminated and we can safely drop the underlying connection.
+						// Note that tungstenite only set's this on the client after the server has closed the underlying
+						// connection, to comply with the RFC.
 						//
-						ready!( self.as_mut().send_closeframe( CloseCode::Protocol, proto_err.to_string().into(), cx ) );
+						TungErr::ConnectionClosed |
+						TungErr::AlreadyClosed   =>
+						{
+							self.state.insert( State::STREAM_CLOSED );
+
+							self.queue_event( WsEvent::Closed );
+							continue
+						}
 
 
-						self.queue_event( WsEvent::Error( Arc::new( WsErr::from(err) )) );
-
-
-						// Continue to drive the event and the close handshake before returning.
+						// This generally means the underlying transport is broken. Tungstenite will keep bubbling up the
+						// same error over and over, consider this fatal.
 						//
-						self.poll_next( cx )
-					}
+						TungErr::Io(e) =>
+						{
+							self.state.insert( State::STREAM_CLOSED );
+							self.queue_event( WsEvent::Error(Arc::new( WsErr::from( io::Error::from(e.kind()) ) )) );
 
-					// This also means the remote sent a text message which isn't supported anyway, so we don't much care
-					// for the utf errors
-					//
-					TungErr::Utf8(_) =>
-					{
-						let string = "Text messages are not supported";
+							Some(Err(e)).into()
+						}
 
-						self.queue_event( WsEvent::Error( Arc::new( WsErr::from(err) )) );
 
-						// If this returns pending, we don't want to recurse, the task will be woken up.
+						// In principle this can fail. If the sendqueue of tungstenite is full, it will return
+						// an error and the close frame will stay in the Send future, or in the buffer of the
+						// compat sink, but the point is that it's impossible to create a full send queue with
+						// the API we provide.
 						//
-						ready!( self.as_mut().send_closeframe( CloseCode::Unsupported, string.into(), cx ) );
-
-						// Continue to drive the event and the close handshake before returning.
+						// On every call to write on WsStream, we create a full ws message and the poll_write
+						// only
 						//
-						self.poll_next( cx )
-					}
+						TungErr::Protocol( ref proto_err ) =>
+						{
+							// If this returns pending, we don't want to loop, the task will be woken up.
+							//
+							ready!( self.as_mut().send_closeframe( CloseCode::Protocol, proto_err.to_string().into(), cx ) );
 
 
-					// The capacity for the tungstenite read buffer is currently usize::max, and there is
-					// no way for clients to change that, so this should never happen.
-					//
-					TungErr::Capacity(_) =>
-					{
-						self.queue_event( WsEvent::Error( Arc::new( WsErr::from(err) )) );
-						self.poll_next( cx )
-					}
+							self.queue_event( WsEvent::Error( Arc::new( WsErr::from(err) )) );
 
 
-					// I hope none of these can occur here because they are either handshake errors
-					// or buffer capacity errors.
-					//
-					// This should only happen in the write side:
-					//
-					TungErr::WriteBufferFull(_) |
+							// Continue to drive the event and the close handshake before returning.
+							//
+							continue
+						}
 
-					// These are handshake errors:
-					//
-					TungErr::Url        (_)  |
+						// This also means the remote sent a text message which isn't supported anyway, so we don't much care
+						// for the utf errors
+						//
+						TungErr::Utf8(_) =>
+						{
+							let string = "Text messages are not supported";
 
-					// I'd rather have this match exhaustive, but tungstenite has a Tls variant that
-					// is only there if they have a feature enabled. Since we cannot check whether
-					// a feature is enabled on a dependency, we have to go for wildcard here.
-					// As of tungstenite 0.19 Http and HttpFormat are also behind a feature flag.
-					//
-					_ => {
-						error!( "{:?}", err );
-						Poll::Ready(Some(Err(io::ErrorKind::Other.into())))
+							self.queue_event( WsEvent::Error( Arc::new( WsErr::from(err) )) );
+
+							// If this returns pending, we don't want to loop, the task will be woken up.
+							//
+							ready!( self.as_mut().send_closeframe( CloseCode::Unsupported, string.into(), cx ) );
+
+							// Continue to drive the event and the close handshake before returning.
+							//
+							continue
+						}
+
+
+						// The capacity for the tungstenite read buffer is currently usize::max, and there is
+						// no way for clients to change that, so this should never happen.
+						//
+						TungErr::Capacity(_) =>
+						{
+							self.queue_event( WsEvent::Error( Arc::new( WsErr::from(err) )) );
+							continue
+						}
+
+
+						// I hope none of these can occur here because they are either handshake errors
+						// or buffer capacity errors.
+						//
+						// This should only happen in the write side:
+						//
+						TungErr::WriteBufferFull(_) |
+
+						// These are handshake errors:
+						//
+						TungErr::Url        (_)  |
+
+						// I'd rather have this match exhaustive, but tungstenite has a Tls variant that
+						// is only there if they have a feature enabled. Since we cannot check whether
+						// a feature is enabled on a dependency, we have to go for wildcard here.
+						// As of tungstenite 0.19 Http and HttpFormat are also behind a feature flag.
+						//
+						_ => {
+							error!( "{:?}", err );
+							Poll::Ready(Some(Err(io::ErrorKind::Other.into())))
+						}
 					}
 				}
-			}
+			};
 		}
 	}
 }

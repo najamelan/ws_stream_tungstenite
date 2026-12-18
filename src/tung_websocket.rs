@@ -226,6 +226,15 @@ impl<S: Unpin> Stream for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Sen
 					self.state.remove( State::CLOSER_PEND );
 					self.state.insert( State::STREAM_CLOSED );
 
+					// async-tungstenite returns None when tungstenite says the connection is closed,
+					// so this is where we learn about it.
+					//
+					self.queue_event( WsEvent::Closed );
+
+					// If observers give back pressure, the next poll delivers the event and returns None.
+					//
+					ready!( self.as_mut().check_notify(cx) );
+
 					None.into()
 				}
 

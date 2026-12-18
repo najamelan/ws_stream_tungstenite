@@ -1,16 +1,15 @@
-mod notifier;
-mod closer  ;
+mod notifier ;
+mod closer   ;
 
 use
 {
-	crate    :: { import::*, WsEvent, WsErr } ,
-	notifier :: { Notifier                  } ,
 	closer   :: { Closer                    } ,
+	crate    :: { import::*, WsErr, WsEvent } ,
+	notifier :: { Notifier                  } ,
 };
 
 
-bitflags!
-{
+bitflags! {
 	/// Tasks that are woken up always come from either the poll_read (Stream) method or poll_ready and
 	/// poll_flush, poll_close methods (Sink).
 	///
@@ -35,18 +34,17 @@ bitflags!
 
 
 
-
 /// A wrapper around a WebSocket provided by tungstenite. This provides Stream/Sink Vec<u8> to
 /// simplify implementing AsyncRead/AsyncWrite on top of async-tungstenite.
 //
-pub(crate) struct TungWebSocket<S>  where S: AsyncRead + AsyncWrite + Send + Unpin
+pub(crate) struct TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 {
-	inner: ATungSocket<S> ,
-
-	state    : State    ,
-	notifier : Notifier ,
-	closer   : Closer   ,
+	inner   : ATungSocket<S> ,
+	state   : State          ,
+	notifier: Notifier       ,
+	closer  : Closer         ,
 }
+
 
 
 impl<S> TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send + Unpin
@@ -57,12 +55,13 @@ impl<S> TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 	{
 		Self
 		{
-			inner                        ,
-			state    : State   ::empty() ,
-			notifier : Notifier::new()   ,
-			closer   : Closer  ::new()   ,
+			inner                     ,
+			state   : State::empty()  ,
+			notifier: Notifier::new() ,
+			closer  : Closer::new()   ,
 		}
 	}
+
 
 
 	// Check whether there is messages queued up for notification.
@@ -70,21 +69,21 @@ impl<S> TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 	//
 	fn check_notify( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll<()>
 	{
-		if !self.state.contains( State::NOTIFIER_PEND )
-		{
-			return ().into();
-		}
+		if !self.state.contains( State::NOTIFIER_PEND ) { return ().into(); }
 
-		match ready!( self.notifier.run( cx ) )
+
+		match ready!( self.notifier.run(cx) )
 		{
 			Ok (_) => {}
-			Err(_) => self.state.insert( State::PHAROS_CLOSED ),
+			Err(_) => self.state.insert( State::PHAROS_CLOSED )
 		}
+
 
 		self.state.remove( State::NOTIFIER_PEND );
 
 		().into()
 	}
+
 
 
 	// Queue a new event to be delivered to observers.
@@ -95,14 +94,14 @@ impl<S> TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 		//
 		debug_assert!
 		(
-			!self.state.contains( State::PHAROS_CLOSED ),
-			"If this happens, it's a bug in ws_stream_tungstenite, please report."
+			!self.state.contains(State::PHAROS_CLOSED)                             ,
+			"If this happens, it's a bug in ws_stream_tungstenite, please report." ,
 		);
 
-		self.notifier.queue( evt );
-
+		self.notifier.queue(evt);
 		self.state.insert( State::NOTIFIER_PEND );
 	}
+
 
 
 	// Take care of sending a close frame to tungstenite.
@@ -121,14 +120,16 @@ impl<S> TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 			self.state.insert( State::SINK_CLOSED );
 			self.state.insert( State::CLOSER_PEND );
 
-			let _ = self.closer.queue( CloseFrame{ code, reason } )
-
-				.map_err( |_| { error!("ws_stream_tungstenite should not queue 2 close frames."); } )
-			;
+			let _ = self.closer.queue( CloseFrame { code, reason } ).map_err( |_|
+			{
+				error!( "ws_stream_tungstenite should not queue 2 close frames." );
+			});
 		}
 
-		self.check_closer( cx )
+
+		self.check_closer(cx)
 	}
+
 
 
 	// Check whether there is a close frame in progress of being sent.
@@ -136,23 +137,23 @@ impl<S> TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 	//
 	fn check_closer( &mut self, cx: &mut Context<'_> ) -> Poll<()>
 	{
-		if !self.state.contains( State::CLOSER_PEND )
-		{
-			return ().into();
-		}
+		if !self.state.contains( State::CLOSER_PEND ) { return ().into(); }
 
 
-		if ready!( Pin::new( &mut self.closer ).run( &mut self.inner, &mut self.notifier, cx) ).is_err()
+		if ready!( Pin::new(&mut self.closer).run(&mut self.inner, &mut self.notifier, cx) ).is_err()
 		{
 			self.state.insert( State::SINK_CLOSED );
 		}
 
+
 		self.state.remove( State::CLOSER_PEND );
 
-
-		// Since closer might have queued events, before returning, make sure they are flushed.
+		// Since closer might have queued events, before returning, make sure they are flushed. The closer
+		// queues them on the notifier directly, so set the flag here.
 		//
-		Pin::new( self ).check_notify( cx )
+		self.state.insert( State::NOTIFIER_PEND );
+
+		Pin::new( self ).check_notify(cx)
 	}
 }
 
@@ -195,12 +196,13 @@ impl<S: Unpin> Stream for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Sen
 				return Poll::Pending;
 			}
 
+
 			handled += 1;
 
 			// Events can provide back pressure with bounded channels. If this is pending, we don't
 			// do anything else that might generate more events before these have been delivered.
 			//
-			ready!( self.as_mut().check_notify( cx ) );
+			ready!( self.as_mut().check_notify(cx) );
 
 			// If we are in the middle of sending out a close frame, make sure that is finished before
 			// doing any further polling for incoming messages.
@@ -208,20 +210,15 @@ impl<S: Unpin> Stream for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Sen
 			// After check_closer finishes it's own work, it calls check_notify because it might have
 			// added new events to the queue.
 			//
-			ready!( self.as_mut().check_closer( cx ) );
+			ready!( self.as_mut().check_closer(cx) );
 
 			// Never poll tungstenite if we already got note that the connection is ready to be dropped.
 			//
-			if self.state.contains( State::STREAM_CLOSED )
-			{
-				return None.into();
-			}
-
+			if self.state.contains( State::STREAM_CLOSED ) { return None.into(); }
 
 			// Do actual reading from stream.
 			//
-			let res = ready!( Pin::new( &mut self.inner ).poll_next( cx ) );
-
+			let res = ready!( Pin::new(&mut self.inner).poll_next(cx) );
 
 			return match res
 			{
@@ -229,78 +226,81 @@ impl<S: Unpin> Stream for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Sen
 				{
 					// if tungstenite is returning None here, we should no longer try to send a pending close frame.
 					//
-					self.state.remove( State::CLOSER_PEND   );
+					self.state.remove( State::CLOSER_PEND );
 					self.state.insert( State::STREAM_CLOSED );
+
+					// async-tungstenite returns None when tungstenite says the connection is closed,
+					// so this is where we learn about it.
+					//
+					self.queue_event( WsEvent::Closed );
+
+					// If observers give back pressure, the next poll delivers the event and returns None.
+					//
+					ready!( self.as_mut().check_notify(cx) );
 
 					None.into()
 				}
 
-
-				Some(Ok( msg )) =>
+				Some( Ok(msg) ) =>
 				{
 					match msg
 					{
-						TungMessage::Binary(bytes) => Some(Ok( bytes )).into(),
-
+						TungMessage::Binary( bytes ) => Some(Ok( bytes )).into(),
 
 						TungMessage::Text(_) =>
 						{
-							self.queue_event( WsEvent::Error(Arc::new( WsErr::ReceivedText )) );
+							self.queue_event( WsEvent::Error(Arc::new(WsErr::ReceivedText)) );
 
 							let string = "Text messages are not supported.";
 
 							// If this returns pending, we don't want to loop, the task will be woken up.
 							//
-							ready!( self.as_mut().send_closeframe( CloseCode::Unsupported, string.into(), cx ) );
+							ready!( self.as_mut().send_closeframe(CloseCode::Unsupported, string.into(), cx) );
 
 							// Continue to drive the event and the close handshake before returning.
 							//
-							continue
+							continue;
 						}
-
 
 						TungMessage::Close(opt) =>
 						{
-							self.queue_event( WsEvent::CloseFrame( opt ));
+							self.queue_event( WsEvent::CloseFrame(opt) );
 
 							// Tungstenite will keep this stream around until the underlying connection closes.
 							// It's important we don't return None here so clients don't drop the underlying connection
 							// while the other end is still processing stuff, otherwise they receive a connection reset
 							// error and can't read any more data waiting to be processed.
 							//
-							continue
+							continue;
 						}
-
 
 						// Tungstenite will have answered it already
 						//
-						TungMessage::Ping(data) =>
+						TungMessage::Ping( data ) =>
 						{
 							self.queue_event( WsEvent::Ping(data) );
-							continue
+							continue;
 						}
 
-						TungMessage::Pong(data) =>
+						TungMessage::Pong( data ) =>
 						{
 							self.queue_event( WsEvent::Pong(data) );
-							continue
+							continue;
 						}
 
 						TungMessage::Frame(_) =>
 						{
 							error!( "A Message::Frame(..) should be never occur from a read" );
-							Poll::Ready(Some(Err(io::ErrorKind::Other.into())))
+							Poll::Ready( Some(Err(io::ErrorKind::Other.into())) )
 						}
 					}
 				}
 
-
-
-				Some(Err( err )) =>
+				Some( Err(err) ) =>
 				{
 					// See the wildcard at the bottom for why we need this.
 					//
-					#[ allow( clippy::wildcard_in_or_patterns )]
+					#[ allow( clippy::wildcard_in_or_patterns ) ]
 					//
 					match err
 					{
@@ -331,13 +331,11 @@ impl<S: Unpin> Stream for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Sen
 						}
 
 
-						// In principle this can fail. If the sendqueue of tungstenite is full, it will return
-						// an error and the close frame will stay in the Send future, or in the buffer of the
-						// compat sink, but the point is that it's impossible to create a full send queue with
-						// the API we provide.
+						// The remote violated the websocket protocol. Tell it why with close code 1002.
 						//
-						// On every call to write on WsStream, we create a full ws message and the poll_write
-						// only
+						// Errors from reading are only possible while the stream is open: async-tungstenite
+						// ends the stream after any error, so the close handshake can't be completed. The
+						// next poll delivers the event and returns None.
 						//
 						TungErr::Protocol( ref proto_err ) =>
 						{
@@ -348,16 +346,13 @@ impl<S: Unpin> Stream for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Sen
 
 							self.queue_event( WsEvent::Error( Arc::new( WsErr::from(err) )) );
 
-
-							// Continue to drive the event and the close handshake before returning.
-							//
 							continue
 						}
 
-						// This also means the remote sent a text message which isn't supported anyway, so we don't much care
-						// for the utf errors
+						// The remote sent a text message that isn't valid UTF-8. Text messages aren't supported
+						// anyway, so close with 1003. As for protocol errors, the stream ends after this.
 						//
-						TungErr::Utf8 =>
+						TungErr::Utf8(_) =>
 						{
 							let string = "Text messages are not supported";
 
@@ -367,18 +362,21 @@ impl<S: Unpin> Stream for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Sen
 							//
 							ready!( self.as_mut().send_closeframe( CloseCode::Unsupported, string.into(), cx ) );
 
-							// Continue to drive the event and the close handshake before returning.
-							//
 							continue
 						}
 
 
-						// The capacity for the tungstenite read buffer is currently usize::max, and there is
-						// no way for clients to change that, so this should never happen.
+						// The remote sent a message or frame bigger than max_message_size or max_frame_size of the
+						// websocket config. RFC 6455 has close code 1009 for that.
 						//
-						TungErr::Capacity(_) =>
+						TungErr::Capacity( ref cap_err ) =>
 						{
+							// If this returns pending, we don't want to loop, the task will be woken up.
+							//
+							ready!( self.as_mut().send_closeframe( CloseCode::Size, cap_err.to_string().into(), cx ) );
+
 							self.queue_event( WsEvent::Error( Arc::new( WsErr::from(err) )) );
+
 							continue
 						}
 
@@ -417,33 +415,35 @@ impl<S> Sink<Bytes> for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send 
 	type Error = io::Error;
 
 
-	fn poll_ready( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll<Result<(), Self::Error>>
+	fn poll_ready( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll< Result<(), Self::Error> >
 	{
 		// If we were busy closing, first finish that. Will return on pending or OK.
 		//
-		ready!( self.as_mut().check_closer( cx ) );
+		ready!( self.as_mut().check_closer(cx) );
 
 		// Are there any events waiting for which we should inform observers?
 		//
-		ready!( self.as_mut().check_notify( cx ) );
+		ready!( self.as_mut().check_notify(cx) );
 
 
 		if self.state.contains( State::SINK_CLOSED )
 		{
-			return Err( io::ErrorKind::NotConnected.into() ).into()
+			return Err( io::ErrorKind::NotConnected.into() ).into();
 		}
 
 
-		Pin::new( &mut self.inner ).poll_ready( cx ).map_err( |e|
+		Pin::new( &mut self.inner ).poll_ready(cx).map_err( |e|
 		{
 			// TODO: It's not quite clear whether the stream can remain functional when we get a sink error,
 			// but since this is a duplex connection, and poll_next also tries to send out close frames
 			// through the stream, just consider sink errors fatal.
 			//
 			self.state.insert( State::STREAM_CLOSED );
-			to_io_error( e )
+
+			to_io_error(e)
 		})
 	}
+
 
 
 	/// ### Errors
@@ -466,59 +466,112 @@ impl<S> Sink<Bytes> for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send 
 	{
 		if self.state.contains( State::SINK_CLOSED )
 		{
-			return Err( io::ErrorKind::NotConnected.into() )
+			return Err( io::ErrorKind::NotConnected.into() );
 		}
 
 
-		Pin::new( &mut self.inner ).start_send( TungMessage::Binary(item) ).map_err( |e|
-		{
-			// TODO: It's not quite clear whether the stream can remain functional when we get a sink error,
-			// but since this is a duplex connection, and poll_next also tries to send out close frames
-			// through the stream, just consider sink errors fatal.
-			//
-			self.state.insert( State::STREAM_CLOSED );
-			to_io_error( e )
-		})
+		Pin::new( &mut self.inner )
+
+			.start_send( TungMessage::Binary(item) )
+			.map_err( |e|
+			{
+				// TODO: It's not quite clear whether the stream can remain functional when we get a sink error,
+				// but since this is a duplex connection, and poll_next also tries to send out close frames
+				// through the stream, just consider sink errors fatal.
+				//
+				self.state.insert( State::STREAM_CLOSED );
+
+				to_io_error(e)
+			})
 	}
+
+
 
 	/// This will do a send under the hood, so the same errors as from start_send can occur here.
 	//
-	fn poll_flush( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll<Result<(), Self::Error>>
+	fn poll_flush( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll< Result<(), Self::Error> >
 	{
-		Pin::new( &mut self.inner ).poll_flush( cx ).map_err( |e|
+		Pin::new( &mut self.inner ).poll_flush(cx).map_err( |e|
 		{
 			// TODO: It's not quite clear whether the stream can remain functional when we get a sink error,
 			// but since this is a duplex connection, and poll_next also tries to send out close frames
 			// through the stream, just consider sink errors fatal.
 			//
 			self.state.insert( State::STREAM_CLOSED );
-			to_io_error( e )
+
+			to_io_error(e)
 		})
 	}
 
 
-	/// Will resolve immediately. Keep polling the stream until it returns None. To make sure
+
+	/// Sends a close frame with [`CloseCode::Normal`] (1000), unless a close frame was already sent, eg.
+	/// in response to a close frame from the remote. Keep polling the stream until it returns None,
 	/// to keep the underlying connection alive until the close handshake is finished.
 	///
 	/// This will do a send under the hood, so the same errors as from start_send can occur here,
 	/// except InvalidData.
 	//
-	fn poll_close( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll<Result<(), Self::Error>>
+	fn poll_close( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll< Result<(), Self::Error> >
 	{
-		self.state.insert( State::SINK_CLOSED );
+		// If we were busy sending a close frame, first finish that.
+		//
+		ready!( self.as_mut().check_closer(cx) );
+
+		// Are there any events waiting for which we should inform observers?
+		//
+		ready!( self.as_mut().check_notify(cx) );
+
+
+		// Without a close code, the remote would see 1005 (no status received). RFC 6455 defines
+		// 1000 for a normal closure.
+		//
+		if !self.state.contains( State::SINK_CLOSED )
+		{
+			let ready = ready!( Pin::new(&mut self.inner).poll_ready(cx) );
+
+
+			let sent = ready.and_then( |()|
+			{
+				let frame = CloseFrame { code: CloseCode::Normal, reason: Utf8Bytes::default() };
+
+				Pin::new( &mut self.inner ).start_send( TungMessage::Close(Some(frame)) )
+			});
+
+
+			self.state.insert( State::SINK_CLOSED );
+
+			match sent
+			{
+				// A close frame was already sent, by us or by tungstenite in response to the remote.
+				// Tungstenite will not send a second one.
+				//
+				Ok ( ()                                                 )  |
+				Err( TungErr::Protocol(ProtocolError::SendAfterClosing) )  |
+				Err( TungErr::AlreadyClosed                             ) => {}
+
+				Err(e) =>
+				{
+					self.state.insert( State::STREAM_CLOSED );
+					return Err( to_io_error(e) ).into();
+				}
+			}
+		}
+
 
 		// We ignore closed errors since that's what we want, and because after calling this method
 		// the sender task can in any case be dropped, and verifying that the connection can actually
 		// be closed should be done through the reader task.
 		//
-		Pin::new( &mut self.inner ).poll_close( cx ).map_err( |e|
+		Pin::new( &mut self.inner ).poll_close(cx).map_err( |e|
 		{
 			// TODO: It's not quite clear whether the stream can remain functional when we get a sink error,
 			// but since this is a duplex connection, and poll_next also tries to send out close frames
 			// through the stream, just consider sink errors fatal.
 			//
 			self.state.insert( State::STREAM_CLOSED );
-			to_io_error( e )
+
+			to_io_error(e)
 		})
 	}
 }
@@ -531,7 +584,7 @@ fn to_io_error( err: TungErr ) -> io::Error
 {
 	// See the wildcard at the bottom for why we need this.
 	//
-	#[ allow( clippy::wildcard_in_or_patterns )]
+	#[ allow( clippy::wildcard_in_or_patterns ) ]
 	//
 	match err
 	{
@@ -547,7 +600,12 @@ fn to_io_error( err: TungErr ) -> io::Error
 		// Connection is closed, in principle this indicates that the user tries to keep using it
 		// after ConnectionClosed has already been returned.
 		//
-		TungErr::AlreadyClosed => io::ErrorKind::NotConnected.into() ,
+		TungErr::AlreadyClosed => io::ErrorKind::NotConnected.into(),
+
+		// A close frame was already sent, eg. tungstenite answered the close frame of the remote, but the stream
+		// didn't end yet. The connection is closing, so writing isn't possible anymore.
+		//
+		TungErr::Protocol( ProtocolError::SendAfterClosing ) => io::ErrorKind::NotConnected.into(),
 
 
 		// This shouldn't happen, we should not cause any protocol errors, since we abstract
@@ -585,7 +643,7 @@ fn to_io_error( err: TungErr ) -> io::Error
 
 		// This is an error specific to Text Messages that we don't use
 		//
-		TungErr::Utf8 => {
+		TungErr::Utf8(_) => {
 			error!( "TungErr::Utf8" );
 			io::ErrorKind::Other.into()
 		}
@@ -603,16 +661,14 @@ fn to_io_error( err: TungErr ) -> io::Error
 }
 
 
-impl<S> Observable< WsEvent > for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send + Unpin
+
+impl<S> Observable<WsEvent> for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 {
 	type Error = WsErr;
 
-	fn observe( &mut self, options: ObserveConfig< WsEvent > ) -> Observe< '_, WsEvent, Self::Error >
+
+	fn observe( &mut self, options: ObserveConfig<WsEvent> ) -> Result< Events<WsEvent>, Self::Error >
 	{
 		self.notifier.observe( options )
 	}
 }
-
-
-
-

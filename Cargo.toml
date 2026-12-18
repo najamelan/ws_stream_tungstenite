@@ -1,11 +1,4 @@
 # Auto-generated from "Cargo.yml"
-[badges]
-[badges.maintenance]
-status = "actively-developed"
-
-[badges.travis-ci]
-repository = "najamelan/ws_stream_tungstenite"
-
 [build-dependencies]
 rustc_version = "^0.4"
 
@@ -13,12 +6,12 @@ rustc_version = "^0.4"
 [dependencies.async-tungstenite]
 default-features = false
 features = ["futures-03-sink"]
-version = "^0.29"
+version = "^0.35"
 
 [dependencies.async_io_stream]
 default-features = false
 features = ["map_pharos"]
-version = "^0.3"
+version = "^0.4"
 
 [dependencies.bitflags]
 default-features = false
@@ -36,13 +29,9 @@ version = "^0.3"
 default-features = false
 version = "^0.3"
 
-[dependencies.futures-util]
-default-features = false
-version = "^0.3"
-
 [dependencies.pharos]
 default-features = false
-version = "^0.5"
+version = "^0.6"
 
 [dependencies.tokio]
 default-features = false
@@ -54,31 +43,26 @@ version = "^0.1"
 
 [dependencies.tungstenite]
 default-features = false
-version = "^0.26"
+version = "^0.30"
 
 [dev-dependencies]
 assert_matches = "^1"
-async_progress = "^0.2"
+async_progress = "^0.3"
 asynchronous-codec = "^0.7"
 futures = "^0.3"
 futures-test = "^0.3"
 futures-timer = "^3"
-futures_ringbuf = "^0.4"
-pin-utils = "^0.1"
+futures_ringbuf = "^0.5"
 tracing-log = "^0.2"
 url = "^2"
 
-[dev-dependencies.async-std]
-features = ["attributes"]
-version = "^1"
-
 [dev-dependencies.async-tungstenite]
-features = ["tokio-runtime", "async-std-runtime", "url"]
-version = "^0.29"
+features = ["tokio-runtime", "url"]
+version = "^0.35"
 
 [dev-dependencies.tokio]
 default-features = false
-features = ["net", "rt", "rt-multi-thread", "macros"]
+features = ["io-util", "net", "rt", "rt-multi-thread", "macros"]
 version = "^1"
 
 [dev-dependencies.tokio-util]
@@ -90,6 +74,11 @@ version = "^0.7"
 default-features = false
 features = ["ansi", "env-filter", "fmt", "json", "tracing-log"]
 version = "^0.3"
+
+[[example]]
+name = "echo"
+path = "examples/echo.rs"
+required-features = ["tokio_io"]
 
 [[example]]
 name = "tokio_codec"
@@ -106,14 +95,13 @@ categories = ["asynchronous", "network-programming"]
 description = "Provide AsyncRead/AsyncWrite over Tungstenite WebSockets"
 documentation = "https://docs.rs/ws_stream_tungstenite"
 edition = "2024"
-exclude = ["tests", "examples", "ci", ".travis.yml", "TODO.md", "CONTRIBUTING.md", "ARCHITECTURE.md"]
-homepage = "https://github.com/najamelan/ws_stream_tungstenite"
+exclude = ["tests", "examples", "ci", "TODO.md", "CONTRIBUTING.md", "ARCHITECTURE.md"]
 keywords = ["websocket", "tokio", "stream", "async", "futures"]
 license = "Unlicense"
 name = "ws_stream_tungstenite"
 readme = "README.md"
 repository = "https://github.com/najamelan/ws_stream_tungstenite"
-version = "0.15.1"
+version = "0.16.0"
 
 [package.metadata]
 [package.metadata.docs]

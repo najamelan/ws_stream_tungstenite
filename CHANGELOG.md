@@ -5,6 +5,44 @@
   [Unreleased]: https://github.com/najamelan/ws_stream_tungstenite/compare/release...dev
 
 
+## [0.16.0] - 2026-12-18
+
+  [0.16.0]: https://github.com/najamelan/ws_stream_tungstenite/compare/0.15.0...0.16.0
+
+### Changed
+
+  - **BREAKING_CHANGE**: update async-tungstenite to 0.35
+  - **BREAKING_CHANGE**: update tungstenite to 0.30
+  - **BREAKING_CHANGE**: update pharos to 0.6. `observe` is no longer async: remove the `.await` after
+    `ws.observe( ... )`.
+  - update async_io_stream to 0.4. It no longer passes on empty websocket messages as an empty read,
+    which meant the end of the stream to the reader.
+  - `close` sends close code 1000 (normal closure). It used to send a close frame without a code, which the
+    remote sees as 1005 (no status received). [#6](https://github.com/najamelan/ws_stream_tungstenite/issues/6)
+
+### Fixed
+
+  - **SECURITY**: a remote sending many pings, pongs or other messages without data at once could crash the
+    process with a stack overflow, which aborts it. On a 2 MiB stack (a tokio worker thread), 100 000 empty pings,
+    about 600 KB, were enough in a release build, and 1000 in a debug build. Reading now handles them in a loop,
+    and gives other tasks a turn after 128 of them.
+  - When the remote sent a message or frame bigger than `max_message_size` or `max_frame_size`, the stream ended
+    without a close frame. We now send close code 1009 (message too big).
+  - `WsEvent::Closed` was never sent.
+  - As the client, writing after the server sent its close frame but before the stream ended returned
+    `io::ErrorKind::Other` and logged that it's a bug. It returns `io::ErrorKind::NotConnected` now.
+  - `write_vectored` returned `Ok(0)` when empty buffers came before one too big for a single message,
+    so `write_all` failed with `WriteZero`.
+  - When you set `max_write_buffer_size` on the websocket, writes of that size failed with an error
+    (`io::ErrorKind::Other`), because the frame header and what was still in the write buffer of
+    _tungstenite_ were not taken into account. Writes are now cut at
+    `max_write_buffer_size - write_buffer_size - 14` bytes. With the default config this didn't happen.
+  - The tokio `AsyncWrite` impl didn't cut writes to the size of one message at all.
+  - When sending a close frame failed, it was still reported as sent if flushing worked afterwards.
+    The error was reported as an event.
+  - The `close` example panicked, it used tokio's `TcpListener` without a tokio runtime.
+
+
 ## [0.15.1] - 2026-12-18
 
   [0.15.1]: https://github.com/najamelan/ws_stream_tungstenite/compare/0.15.0...0.15.1

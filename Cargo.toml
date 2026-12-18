@@ -76,6 +76,11 @@ features = ["ansi", "env-filter", "fmt", "json", "tracing-log"]
 version = "^0.3"
 
 [[example]]
+name = "echo"
+path = "examples/echo.rs"
+required-features = ["tokio_io"]
+
+[[example]]
 name = "tokio_codec"
 path = "examples/tokio_codec.rs"
 required-features = ["tokio_io"]

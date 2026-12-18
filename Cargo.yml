@@ -108,6 +108,10 @@ profile:
 
 example:
 
+  - name             : echo
+    path             : examples/echo.rs
+    required-features: [ tokio_io ]
+
   - name             : tokio_codec
     path             : examples/tokio_codec.rs
     required-features: [ tokio_io ]

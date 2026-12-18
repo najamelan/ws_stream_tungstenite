@@ -36,19 +36,13 @@ package:
   readme        : README.md
   keywords      : [ websocket, tokio, stream, async, futures ]
   categories    : [ asynchronous, network-programming ]
-  exclude       : [ tests, examples, ci, .travis.yml, TODO.md, CONTRIBUTING.md, ARCHITECTURE.md ]
+  exclude       : [ tests, examples, ci, TODO.md, CONTRIBUTING.md, ARCHITECTURE.md ]
 
   metadata:
     docs:
       rs:
         all-features: true
         targets     : []
-
-
-badges:
-
-  maintenance : { status     : actively-developed              }
-  travis-ci   : { repository : najamelan/ws_stream_tungstenite }
 
 
 features:

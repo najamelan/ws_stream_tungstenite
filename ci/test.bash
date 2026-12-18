@@ -9,3 +9,4 @@ set -e
 set -x
 
 cargo test --all-features
+cargo test

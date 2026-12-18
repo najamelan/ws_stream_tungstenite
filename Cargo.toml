@@ -1,11 +1,4 @@
 # Auto-generated from "Cargo.yml"
-[badges]
-[badges.maintenance]
-status = "actively-developed"
-
-[badges.travis-ci]
-repository = "najamelan/ws_stream_tungstenite"
-
 [build-dependencies]
 rustc_version = "^0.4"
 
@@ -97,7 +90,7 @@ categories = ["asynchronous", "network-programming"]
 description = "Provide AsyncRead/AsyncWrite over Tungstenite WebSockets"
 documentation = "https://docs.rs/ws_stream_tungstenite"
 edition = "2024"
-exclude = ["tests", "examples", "ci", ".travis.yml", "TODO.md", "CONTRIBUTING.md", "ARCHITECTURE.md"]
+exclude = ["tests", "examples", "ci", "TODO.md", "CONTRIBUTING.md", "ARCHITECTURE.md"]
 keywords = ["websocket", "tokio", "stream", "async", "futures"]
 license = "Unlicense"
 name = "ws_stream_tungstenite"

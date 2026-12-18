@@ -5,6 +5,17 @@
   [Unreleased]: https://github.com/najamelan/ws_stream_tungstenite/compare/release...dev
 
 
+## [0.15.1] - 2026-12-18
+
+  [0.15.1]: https://github.com/najamelan/ws_stream_tungstenite/compare/0.15.0...0.15.1
+
+  - **Security**: fix a stack overflow when the remote sends many messages that don't produce data (pings,
+    pongs, close frames or errors). `poll_next` called itself for each of them, so any remote could crash a
+    server: in a debug build 1000 empty pings, about 6 KB, were enough on a 2 MiB stack, and a stack overflow
+    aborts the whole process. All earlier versions are affected. `poll_next` now loops, and after 128 such
+    messages it wakes the task and returns `Pending`, so a remote can't keep the thread busy either.
+
+
 ## [0.15] - 2025-06-08
 
   [0.15.0]: https://github.com/najamelan/ws_stream_tungstenite/compare/0.14.0...0.15.0

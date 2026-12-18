@@ -599,6 +599,11 @@ fn to_io_error( err: TungErr ) -> io::Error
 		//
 		TungErr::AlreadyClosed => io::ErrorKind::NotConnected.into(),
 
+		// A close frame was already sent, eg. tungstenite answered the close frame of the remote, but the stream
+		// didn't end yet. The connection is closing, so writing isn't possible anymore.
+		//
+		TungErr::Protocol( ProtocolError::SendAfterClosing ) => io::ErrorKind::NotConnected.into(),
+
 
 		// This shouldn't happen, we should not cause any protocol errors, since we abstract
 		// away the websocket protocol for users. They shouldn't be able to trigger this through our API.

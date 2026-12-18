@@ -7,7 +7,7 @@
 
 ## [0.16.1] - 2026-12-18
 
-  [0.16.1]: https://github.com/najamelan/ws_stream_tungstenite/compare/0.15.1...0.16.1
+  [0.16.1]: https://github.com/najamelan/ws_stream_tungstenite/compare/0.16.0...0.16.1
 
   - The same code as 0.16.0. 0.16.0 is yanked because it was published from the wrong git commit, so the
     repository didn't match the published crate. To upgrade from 0.15, see the changes of 0.16.0 below.
@@ -15,7 +15,7 @@
 
 ## [0.16.0] - 2026-12-18 [YANKED]
 
-  [0.16.0]: https://github.com/najamelan/ws_stream_tungstenite/compare/0.15.0...0.16.0
+  [0.16.0]: https://github.com/najamelan/ws_stream_tungstenite/compare/0.15.1...0.16.0
 
 ### Changed
 
@@ -30,10 +30,6 @@
 
 ### Fixed
 
-  - **SECURITY**: a remote sending many pings, pongs or other messages without data at once could crash the
-    process with a stack overflow, which aborts it. On a 2 MiB stack (a tokio worker thread), 100 000 empty pings,
-    about 600 KB, were enough in a release build, and 1000 in a debug build. Reading now handles them in a loop,
-    and gives other tasks a turn after 128 of them.
   - When the remote sent a message or frame bigger than `max_message_size` or `max_frame_size`, the stream ended
     without a close frame. We now send close code 1009 (message too big).
   - `WsEvent::Closed` was never sent.
@@ -49,6 +45,17 @@
   - When sending a close frame failed, it was still reported as sent if flushing worked afterwards.
     The error was reported as an event.
   - The `close` example panicked, it used tokio's `TcpListener` without a tokio runtime.
+
+
+## [0.15.1] - 2026-12-18
+
+  [0.15.1]: https://github.com/najamelan/ws_stream_tungstenite/compare/0.15.0...0.15.1
+
+  - **Security**: fix a stack overflow when the remote sends many messages that don't produce data (pings,
+    pongs, close frames or errors). `poll_next` called itself for each of them, so any remote could crash a
+    server: in a debug build 1000 empty pings, about 6 KB, were enough on a 2 MiB stack, and a stack overflow
+    aborts the whole process. All earlier versions are affected. `poll_next` now loops, and after 128 such
+    messages it wakes the task and returns `Pending`, so a remote can't keep the thread busy either.
 
 
 ## [0.15] - 2025-06-08

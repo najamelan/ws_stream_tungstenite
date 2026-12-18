@@ -1,7 +1,7 @@
 # ws_stream_tungstenite
 
 [![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
-[![Build Status](https://github.com/najamelan/ws_stream_tungstenite/workflows/ci/badge.svg?branch=master)](https://github.com/najamelan/ws_stream_tungstenite/actions)
+[![Build Status](https://github.com/najamelan/ws_stream_tungstenite/workflows/ci/badge.svg?branch=release)](https://github.com/najamelan/ws_stream_tungstenite/actions)
 [![Docs](https://docs.rs/ws_stream_tungstenite/badge.svg)](https://docs.rs/ws_stream_tungstenite)
 [![crates.io](https://img.shields.io/crates/v/ws_stream_tungstenite.svg)](https://crates.io/crates/ws_stream_tungstenite)
 
@@ -11,16 +11,14 @@
 This crate provides `AsyncRead`/`AsyncWrite`/`AsyncBufRead` over _async-tungstenite_ websockets. It mainly enables working with rust wasm code and communicating over a framed stream of bytes. This crate provides the functionality for non-WASM targets (eg. server side).
 There is a WASM version [available here](https://crates.io/crates/ws_stream_wasm) for the client side.
 
-NOTE: _async_tungstenite_ now implements `AsyncRead`/`AsyncWrite` through [ByteReader/ByteWriter](https://docs.rs/async-tungstenite/latest/async_tungstenite/bytes/index.html). If this proves to be satisfactory (still have to test), I may deprecate _ws_stream_tungstenite_.
+_async-tungstenite_ also provides `AsyncRead`/`AsyncWrite`, through [ByteReader/ByteWriter](https://docs.rs/async-tungstenite/latest/async_tungstenite/bytes/index.html). However `ByteReader` passes on the payload of every kind of message: the payload of a ping ends up in your data, and a message without payload, like an empty ping, reads as the end of the stream. _ws_stream_tungstenite_ only passes on the data of binary messages, reports pings, pongs, close frames and errors as [events](#error-handling), and completes the close handshake for you.
 
 There are currently 2 versions of the AsyncRead/Write traits. The _futures-rs_ version and the _tokio_ version. You need to enable the features `tokio_io` if you want the _tokio_ version of the traits implemented.
 
 You might wonder, why not just serialize your struct and send it in websocket messages. First of all, on wasm there wasn't a convenient websocket rust crate before I released _ws_stream_wasm_, even without `AsyncRead`/`AsyncWrite`. Next, this allows you to keep your code generic by just taking `AsyncRead`/`AsyncWrite` instead of adapting it to a specific protocol like websockets, which is especially useful in library crates. Furthermore you don't need to deal with the quirks of a websocket protocol and library. This just works almost like any other async byte stream (exception: [closing the connection](#how-to-close-a-connection)). There is a little bit of extra overhead due to this indirection, but it should be small.
 
 _ws_stream_tungstenite_ works on top of _async-tungstenite_, so you will have to use the API from _async-tungstenite_ to setup your
-connection and pass the [`WebSocketStream`](async_tungstenite::WebSocketStream) to [`WsStream`]. You will need to turn on either the
-`tokio-runtime` or the `async-std-runtime` feature on _async-tungstenite_ or you will get a compilation error in _ws_stream_tungstenite_
-because of a missing `Sink` implementation on the underlying stream.
+connection and pass the [`WebSocketStream`](async_tungstenite::WebSocketStream) to [`WsStream`].
 
 
 ## Table of Contents
@@ -50,19 +48,19 @@ With [cargo yaml](https://gitlab.com/storedbox/cargo-yaml):
 ```yaml
 dependencies:
 
-  ws_stream_tungstenite: ^0.15
+  ws_stream_tungstenite: ^0.16
 ```
 
 With raw Cargo.toml
 ```toml
 [dependencies]
 
-   ws_stream_tungstenite = "0.15"
+   ws_stream_tungstenite = "0.16"
 ```
 
 ### Upgrade
 
-Please check out the [changelog](https://github.com/najamelan/ws_stream_tungstenite/blob/master/CHANGELOG.md) when upgrading.
+Please check out the [changelog](https://github.com/najamelan/ws_stream_tungstenite/blob/release/CHANGELOG.md) when upgrading.
 
 ### Dependencies
 
@@ -82,14 +80,14 @@ The `tokio_io` features enables implementing the `AsyncRead` and `AsyncWrite` tr
 
 ## Usage
 
-Please have a look in the [examples directory of the repository](https://github.com/najamelan/ws_stream_tungstenite/tree/master/examples).
+Please have a look in the [examples directory of the repository](https://github.com/najamelan/ws_stream_tungstenite/tree/release/examples).
 
-The [integration tests](https://github.com/najamelan/ws_stream_tungstenite/tree/master/tests) are also useful.
+The [integration tests](https://github.com/najamelan/ws_stream_tungstenite/tree/release/tests) are also useful.
 
 
 ### Example
 
-This is the most basic idea (for client code):
+This is the most basic idea (for server code):
 
 ```rust, no_run
 use
@@ -112,7 +110,7 @@ async fn main() -> Result<(), std::io::Error>
    let ws       = WsStream::new( s );
 
    // ws here is observable with pharos to detect non fatal errors and ping/close events, which cannot
-   // be represented in the AsyncRead/Write API. See the events example in the repository.
+   // be represented in the AsyncRead/Write API. See the send_text and protocol_error tests in the repository.
 
    let (_sink, mut stream) = Framed::new( ws, LinesCodec {} ).split();
 
@@ -168,7 +166,7 @@ make sure you respect the websocket protocol.
 
 If you initiate the close handshake, you might want to race a timeout and drop the connection if the remote
 endpoint doesn't finish the close handshake in a timely manner. See the close.rs example in
-[examples directory of the repository](https://github.com/najamelan/ws_stream_tungstenite/tree/master/examples)
+[examples directory of the repository](https://github.com/najamelan/ws_stream_tungstenite/tree/release/examples)
 for how to do that.
 
 
@@ -207,7 +205,7 @@ The reference documents for understanding websockets and how the browser handles
 
 ## Contributing
 
-Please check out the [contribution guidelines](https://github.com/najamelan/ws_stream_tungstenite/blob/master/CONTRIBUTING.md).
+Please check out the [contribution guidelines](https://github.com/najamelan/ws_stream_tungstenite/blob/release/CONTRIBUTING.md).
 
 
 ### Testing

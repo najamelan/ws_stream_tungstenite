@@ -86,7 +86,7 @@ dev-dependencies:
   asynchronous-codec  : ^0.7
   futures_ringbuf     : ^0.5
   # pretty_assertions   : ^0.6
-  tokio               : { version: ^1, default-features: false, features: [ net, rt, rt-multi-thread, macros ] }
+  tokio               : { version: ^1, default-features: false, features: [ io-util, net, rt, rt-multi-thread, macros ] }
   tokio-util          : { version: ^0.7, default-features: false, features: [ codec ] }
   tracing-subscriber  : { version: ^0.3, default-features: false, features: [ ansi, env-filter, fmt, json, tracing-log ] }
   tracing-log         : ^0.2

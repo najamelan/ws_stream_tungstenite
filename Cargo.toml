@@ -62,7 +62,7 @@ version = "^0.35"
 
 [dev-dependencies.tokio]
 default-features = false
-features = ["net", "rt", "rt-multi-thread", "macros"]
+features = ["io-util", "net", "rt", "rt-multi-thread", "macros"]
 version = "^1"
 
 [dev-dependencies.tokio-util]

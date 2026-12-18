@@ -46,11 +46,24 @@ pub struct WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 impl<S> WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 {
 	/// Create a new WsStream.
+	///
+	/// A write sends at most one websocket message, so that it fits in the write buffer of _tungstenite_:
+	/// [`max_write_buffer_size`](tungstenite::protocol::WebSocketConfig::max_write_buffer_size) minus
+	/// [`write_buffer_size`](tungstenite::protocol::WebSocketConfig::write_buffer_size) and the frame header.
+	/// It's also no bigger than [`max_message_size`](tungstenite::protocol::WebSocketConfig::max_message_size).
 	//
 	pub fn new( inner: ATungSocket<S> ) -> Self
 	{
-		let c           = inner.get_config();
-		let buffer_size = std::cmp::min( c.max_write_buffer_size, c.max_message_size.unwrap_or(usize::MAX) );
+		// The biggest websocket frame header: 2 bytes, 8 for the payload length and 4 for the mask.
+		//
+		const MAX_HEADER: usize = 14;
+		let c = inner.get_config();
+
+		// Tungstenite only accepts a frame if it fits in the write buffer, together with what is still in there.
+		// Before each send, at most write_buffer_size bytes are still in there.
+		//
+		let fits        = c.max_write_buffer_size.saturating_sub( c.write_buffer_size ).saturating_sub( MAX_HEADER );
+		let buffer_size = std::cmp::min( fits, c.max_message_size.unwrap_or(usize::MAX) ).max(1);
 
 		Self
 		{
@@ -108,13 +121,7 @@ impl<S> AsyncWrite for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpi
 		}
 
 
-		// TODO: scenarios to test:
-		// - 1 buffer, empty
-		// - 1 buffer, smaller than self.buffer_size
-		// - 1 buffer, too big
-		// - several buffers, some early ones are empty
-		// - several buffers, first one is smaller than self.buffer_size
-		// There is no data at all
+		// There is no data at all. See tests/write_vectored.rs for the cases.
 		//
 		if seen_size == 0
 		{
@@ -123,10 +130,12 @@ impl<S> AsyncWrite for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpi
 
 
 		// If the first non-empty buffer is too big, let poll_write take the right amount out of it.
+		// The buffers before it are empty.
 		//
 		if take_size == 0
 		{
-			return AsyncWrite::poll_write( self, cx, bufs[next - 1].get(0..).expect("index 0 not to be out of bounds") );
+			let first = bufs.iter().find( |b| !b.is_empty() ).map_or( &[][..], |b| &b[..] );
+			return AsyncWrite::poll_write( self, cx, first );
 		}
 
 
@@ -158,12 +167,14 @@ impl<S> AsyncWrite for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpi
 impl<S> TokAsyncWrite for WsStream<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 {
 	/// Will always flush the underlying socket. Will always create an entire Websocket message from every write,
-	/// so call with a sufficiently large buffer if you have performance problems. Don't call with a buffer larger
-	/// than the max message size accepted by the remote endpoint.
+	/// so call with a sufficiently large buffer if you have performance problems. Writes at most as many bytes
+	/// as fit in one message, see [`WsStream::new`].
 	//
 	fn poll_write( mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8] ) -> Poll< io::Result<usize> >
 	{
-		TokAsyncWrite::poll_write( Pin::new(&mut self.inner), cx, buf )
+		let buffer_size = std::cmp::min( self.buffer_size, buf.len() );
+
+		TokAsyncWrite::poll_write( Pin::new(&mut self.inner), cx, &buf[..buffer_size] )
 	}
 
 

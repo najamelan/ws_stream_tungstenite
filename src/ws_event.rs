@@ -32,8 +32,8 @@ pub enum WsEvent
 	//
 	Pong( Bytes ),
 
-	/// The connection is closed. Polling `WsStream` will return `None` on read and `io::ErrorKind::NotConnected`
-	/// on write soon. It's provided here for convenience so the task listening to these events know that
+	/// The connection is closed. Reading from `WsStream` returns 0 bytes (the end of the stream), and writing
+	/// returns `io::ErrorKind::NotConnected`. It's provided here for convenience so the task listening to these events know that
 	/// the connection closed.
 	/// You should not see any events after this one, so you can drop the Events stream.
 	//

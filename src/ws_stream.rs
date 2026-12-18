@@ -7,28 +7,29 @@ use crate::{ import::*, tung_websocket::TungWebSocket, WsErr, WsEvent };
 /// `write_buffer_size` in their [`tungstenite::protocol::WebSocketConfig`]. If you want small messages to be sent out,
 /// either make sure this buffer is small enough or flush the writer.
 ///
-/// On the other hand the `max_write_buffer_size` from tokio is the maximum size we can send in one go, otherwise
-/// _tungstenite_ returns an error. Our [`AsyncWrite`] implementation never sends data that exceeds this buffer or
-/// `max_message_size`.
-///
-/// However you still must respect the `max_message_size` of the receiving end.
+/// _Tungstenite_ returns an error when a message doesn't fit in its write buffer, `max_write_buffer_size`.
+/// So a write sends at most as many bytes as fit, see [`WsStream::new`]. It also sends no more than
+/// `max_message_size`. However you still must respect the `max_message_size` of the receiving end.
 ///
 /// ## Errors
 ///
 /// Errors returned directly are generally io errors from the underlying stream. Only fatal errors are returned in
 /// band, so consider them fatal and drop the WsStream object.
 ///
-/// Other errors are returned out of band through [_pharos_](https://crates.io/crates/pharos):
-///
+/// Other errors are returned out of band through [_pharos_](https://crates.io/crates/pharos), as [`WsEvent::Error`].
 /// On reading, eg. `AsyncRead::poll_read`:
-/// - [`WsErr::Protocol`]: The remote made a websocket protocol violation. The connection will be closed
-///   gracefully indicating to the remote what went wrong. You can just keep calling `poll_read` until `None`
-///   is returned.
-/// - tungstenite returned a utf8 error. Pharos will return it as a Tungstenite error. This means the remote
-///   send a text message, which is not supported, so the connection will be gracefully closed. You can just keep calling
-///   `poll_read` until `None` is returned.
-/// - [`WsErr::ReceivedText`]: This means the remote send a text message, which is not supported, so the connection will
-///   be gracefully closed. You can just keep calling `poll_read` until `None` is returned.
+/// - [`WsErr::ReceivedText`]: The remote sent a text message, which is not supported. The connection is closed
+///   with close code 1003, and the close handshake is completed. Keep reading until the end of the stream (a read of
+///   0 bytes).
+/// - [`WsErr::Protocol`]: The remote violated the websocket protocol. We send a close frame with close code 1002
+///   and the stream ends.
+/// - [`WsErr::Tungstenite`] with a utf8 error: the remote sent a text message that isn't valid UTF-8. We send a close
+///   frame with close code 1003 and the stream ends.
+/// - [`WsErr::Tungstenite`] with a capacity error: the remote sent a message or frame bigger than `max_message_size`
+///   or `max_frame_size`. We send a close frame with close code 1009 and the stream ends.
+///
+/// After a protocol, utf8 or capacity error, _async-tungstenite_ ends the stream, so the close handshake can't be
+/// completed. It's safe to drop the connection when reading returns 0 bytes.
 ///
 /// On writing, eg. `AsyncWrite::*` all errors are fatal.
 ///

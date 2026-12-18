@@ -20,20 +20,20 @@ pub enum WsEvent
 	/// completed for you. Once the stream returns `None`, you can drop the [`WsStream`](crate::WsStream).
 	/// This is mainly useful in order to recover the close code and reason for debugging purposes.
 	//
-	CloseFrame( Option< CloseFrame > ),
+	CloseFrame( Option<CloseFrame> ),
 
 	/// The remote sent a Ping message. It will automatically be answered as long as you keep polling the
 	/// `AsyncRead`. This is returned as an event in case you want to analyze the payload, since only bytes
 	/// from Binary websocket messages are passed through the `AsyncRead`.
 	//
-	Ping(Bytes),
+	Ping( Bytes ),
 
 	/// The remote send us a Pong. Since we never send Pings, this is a unidirectional heartbeat.
 	//
-	Pong(Bytes),
+	Pong( Bytes ),
 
-	/// The connection is closed. Polling `WsStream` will return `None` on read and `io::ErrorKind::NotConnected`
-	/// on write soon. It's provided here for convenience so the task listening to these events know that
+	/// The connection is closed. Reading from `WsStream` returns 0 bytes (the end of the stream), and writing
+	/// returns `io::ErrorKind::NotConnected`. It's provided here for convenience so the task listening to these events know that
 	/// the connection closed.
 	/// You should not see any events after this one, so you can drop the Events stream.
 	//

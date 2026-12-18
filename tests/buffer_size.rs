@@ -1,20 +1,21 @@
-#![allow(unused_imports)]
+#![ allow( unused_imports ) ]
 
 // Verify the correct error is returned when sending a text message.
 //
 use
 {
-	ws_stream_tungstenite :: { *                                                                                  } ,
-	std                   :: { future::Future                                                                     } ,
-	futures               :: { StreamExt, SinkExt, executor::block_on, future::join                               } ,
-	asynchronous_codec    :: { LinesCodec, Framed                                                                 } ,
-	async_tungstenite     :: { WebSocketStream                                                                    } ,
-	tungstenite           :: { Bytes, protocol::{ WebSocketConfig, CloseFrame, frame::coding::CloseCode, Role }, Message } ,
-	pharos                :: { Observable, ObserveConfig                                                          } ,
-	assert_matches        :: { assert_matches                                                                     } ,
-	async_progress        :: { Progress                                                                           } ,
-	futures_ringbuf       :: { Endpoint                                                                           } ,
-	tracing               :: { *                                                                                  } ,
+	assert_matches        :: { assert_matches                                                            } ,
+	async_progress        :: { Progress                                                                  } ,
+	async_tungstenite     :: { WebSocketStream                                                           } ,
+	asynchronous_codec    :: { Framed, LinesCodec                                                        } ,
+	futures               :: { executor::block_on, future::join, SinkExt, StreamExt                      } ,
+	futures_ringbuf       :: { Endpoint                                                                  } ,
+	pharos                :: { Observable, ObserveConfig                                                 } ,
+	std::future           :: { Future                                                                    } ,
+	tracing               :: { *                                                                         } ,
+	tungstenite           :: { protocol::{ frame::coding::CloseCode, CloseFrame, Role, WebSocketConfig } } ,
+	tungstenite           :: { Bytes, Message                                                            } ,
+	ws_stream_tungstenite :: { *                                                                         } ,
 };
 
 
@@ -28,38 +29,39 @@ use
 fn buffer_size()
 {
 	let (sc, cs) = Endpoint::pair( 50, 50 );
+	let server   = server(sc);
+	let client   = client(cs);
 
-	let server = server( sc );
-	let client = client( cs );
+	block_on( join(server, client) );
 
-	block_on( join( server, client ) );
 	info!( "end test" );
 }
+
 
 
 async fn server( sc: Endpoint )
 {
 	let mut conf = WebSocketConfig::default();
 
-	conf.write_buffer_size = 6;
+	conf.write_buffer_size     = 6;
 	conf.max_write_buffer_size = 8;
 
 	let mut tws = WebSocketStream::from_raw_socket( sc, Role::Server, Some(conf) ).await;
-	let msg = Message::Binary(Bytes::from("hello".as_bytes()));
+	let     msg = Message::Binary( Bytes::from("hello".as_bytes()) );
+
 
 	let writer = async
 	{
 		info!( "start sending first message" );
-
 		tws.send( msg.clone() ).await.expect( "Send first line" );
 		info!( "finished sending first message" );
-
-		tws.send( msg ).await.expect( "Send first line" );
+		tws.send(msg).await.expect( "Send first line" );
 		info!( "finished sending second message" );
+		tws.close( None ).await.expect( "close sink" );
 
-		tws.close(None).await.expect("close sink");
 		trace!( "server: writer end" );
 	};
+
 
 	writer.await;
 
@@ -74,19 +76,19 @@ async fn client( cs: Endpoint )
 	let mut ws   = WebSocketStream::from_raw_socket( cs, Role::Client, Some(conf) ).await;
 
 	info!( "wait for client_read" );
-
 	let test = ws.next().await.unwrap().unwrap();
+
 	assert_matches!( test, Message::Binary(x) if x == "hello".as_bytes() );
 
 	info!( "client: received first binary message" );
-
 	let test = ws.next().await.unwrap().unwrap();
+
 	assert_matches!( test, Message::Binary(x) if x == "hello".as_bytes() );
 
 	info!( "client: received second binary message" );
-
 	let close = ws.next().await;
-	assert_matches!( close, Some(Ok(Message::Close(None))));
+
+	assert_matches!( close, Some(Ok(Message::Close(None))) );
 
 	trace!( "client: drop websocket" );
 }

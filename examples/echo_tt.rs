@@ -4,40 +4,40 @@
 //
 use
 {
-	futures           :: { StreamExt                         } ,
 	async_tungstenite :: { accept_async, tokio::TokioAdapter } ,
-	tokio             :: { net::{ TcpListener, TcpStream }   } ,
-	tracing           :: { *                                 } ,
+	futures           :: { StreamExt                         } ,
 	std               :: { env, net::SocketAddr              } ,
+	tokio::net        :: { TcpListener, TcpStream            } ,
+	tracing           :: { *                                 } ,
 };
 
 
-#[tokio::main]
+#[ tokio::main ]
 //
 async fn main()
 {
 	// flexi_logger::Logger::with_str( "echo_tt=trace, tokio=trace, tungstenite=trace, tokio_tungstenite=trace" ).start().unwrap();
-
 	let addr: SocketAddr = env::args().nth(1).unwrap_or_else( || "127.0.0.1:3212".to_string() ).parse().unwrap();
 	let socket = TcpListener::bind( addr ).await.unwrap();
 
 	println!( "Listening on: {addr}" );
 
-
 	loop
 	{
-		tokio::spawn( handle_conn( socket.accept().await ) );
+		tokio::spawn( handle_conn(socket.accept().await) );
 	}
 }
 
 
-async fn handle_conn( conn: Result< (TcpStream, SocketAddr), std::io::Error > )
+
+async fn handle_conn( conn: Result<(TcpStream, SocketAddr), std::io::Error> )
 {
 	// If the TCP stream fails, we stop processing this connection
 	//
 	let (tcp_stream, peer_addr) = match conn
 	{
-		Ok(tuple) => tuple,
+		Ok( tuple ) => tuple,
+
 		Err(_) =>
 		{
 			debug!( "Failed TCP incoming connection" );
@@ -53,7 +53,7 @@ async fn handle_conn( conn: Result< (TcpStream, SocketAddr), std::io::Error > )
 	//
 	let ttung = match handshake.await
 	{
-		Ok( ws ) => ws,
+		Ok(ws) => ws,
 
 		Err(_) =>
 		{
@@ -62,14 +62,14 @@ async fn handle_conn( conn: Result< (TcpStream, SocketAddr), std::io::Error > )
 		}
 	};
 
+
 	let (sink, stream) = ttung.split();
 
 	println!( "New WebSocket connection: {peer_addr}" );
 
-
 	match stream.forward( sink ).await
 	{
-		Ok(()) => {},
+		Ok(()) => {}
 
 		Err(e) => match e
 		{
@@ -82,12 +82,15 @@ async fn handle_conn( conn: Result< (TcpStream, SocketAddr), std::io::Error > )
 			// supposed to end, so in production code you should probably manually implement forward
 			// for an echo server.
 			//
-			tungstenite::error::Error::ConnectionClosed |
+			tungstenite::error::Error::ConnectionClosed  |
 			tungstenite::error::Error::AlreadyClosed    => {}
 
 			// Other errors we want to know about
 			//
-			_ => { panic!( "{}", e ) }
+			_ =>
+			{
+				panic!( "{}", e )
+			}
 		}
 	}
 }

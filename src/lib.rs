@@ -1,10 +1,9 @@
-#![ cfg_attr( nightly, feature(doc_cfg) ) ]
-#![ doc = include_str!("../README.md") ]
-
-#![ doc    ( html_root_url = "https://docs.rs/ws_stream_tungstenite"                  ) ]
-#![ deny   ( missing_docs                                                             ) ]
-#![ forbid ( unsafe_code                                                              ) ]
-#![ allow  ( clippy::suspicious_else_formatting, clippy::too_long_first_doc_paragraph ) ]
+#![ cfg_attr( nightly, feature(doc_cfg)                                                ) ]
+#![ doc = include_str!( "../README.md" )                                                 ]
+#![ doc     ( html_root_url = "https://docs.rs/ws_stream_tungstenite"                  ) ]
+#![ deny    ( missing_docs                                                             ) ]
+#![ forbid  ( unsafe_code                                                              ) ]
+#![ allow   ( clippy::suspicious_else_formatting, clippy::too_long_first_doc_paragraph ) ]
 
 #![ warn
 (
@@ -21,48 +20,50 @@
 	variant_size_differences      ,
 )]
 
-
-mod ws_stream ;
-mod ws_event  ;
-mod ws_err    ;
-
-pub(crate) mod tung_websocket;
+           mod ws_stream      ;
+           mod ws_event       ;
+           mod ws_err         ;
+pub(crate) mod tung_websocket ;
 
 pub use
 {
-	self::ws_stream :: { WsStream } ,
-	self::ws_event  :: { WsEvent  } ,
-	self::ws_err    :: { WsErr    } ,
+	self::ws_err    :: WsErr    ,
+	self::ws_event  :: WsEvent  ,
+	self::ws_stream :: WsStream ,
 };
+
 
 
 mod import
 {
 	pub(crate) use
 	{
+		async_io_stream   :: { IoStream                                                    } ,
+		async_tungstenite :: { WebSocketStream as ATungSocket                              } ,
 		bitflags          :: { bitflags                                                    } ,
 		futures_core      :: { ready, Stream                                               } ,
+		futures_io        :: { AsyncBufRead, AsyncRead, AsyncWrite                         } ,
 		futures_sink      :: { Sink                                                        } ,
-		futures_io        :: { AsyncRead, AsyncWrite, AsyncBufRead                         } ,
-		futures_util      :: { FutureExt                                                   } ,
+		pharos            :: { Events, Observable, ObserveConfig, PharErr, Pharos          } ,
+		std               :: { collections::VecDeque, fmt, io, io::{ IoSlice, IoSliceMut } } ,
+		std               :: { pin::Pin, sync::Arc, task::{ Context, Poll }                } ,
 		tracing           :: { error                                                       } ,
-		std               :: { io, io::{ IoSlice, IoSliceMut }, pin::Pin, fmt              } ,
-		std               :: { collections::VecDeque, sync::Arc, task::{ Context, Poll }   } ,
-		async_tungstenite :: { WebSocketStream as ATungSocket                              } ,
-		tungstenite       :: { Bytes, Message as TungMessage, Error as TungErr, Utf8Bytes  } ,
-		tungstenite       :: { protocol::{ CloseFrame, frame::coding::CloseCode }          } ,
-		pharos            :: { Observable, ObserveConfig, Observe, Pharos, PharErr         } ,
-		async_io_stream   :: { IoStream                                                    } ,
-	};
 
+		tungstenite::
+		{
+			error    :: { ProtocolError                        } ,
+			protocol :: { frame::coding::CloseCode, CloseFrame } ,
+			Bytes                                                ,
+			Error   as TungErr                                   ,
+			Message as TungMessage                               ,
+			Utf8Bytes                                            ,
+		},
+	};
 
 
 	#[ cfg( feature = "tokio" ) ]
 	//
-	pub(crate) use
-	{
-		tokio::io::{ AsyncRead as TokAsyncRead, AsyncWrite as TokAsyncWrite },
-	};
+	pub(crate) use tokio::io::{ AsyncRead as TokAsyncRead, AsyncWrite as TokAsyncWrite };
 
 
 
@@ -70,14 +71,12 @@ mod import
 	//
 	pub(crate) use
 	{
-		futures           :: { executor::block_on, SinkExt, StreamExt } ,
-		futures_test      :: { task::noop_waker                       } ,
-		pharos            :: { Channel                                } ,
-		assert_matches    :: { assert_matches                         } ,
-		futures_ringbuf   :: { Endpoint                               } ,
-		futures           :: { future::{ join }                       } ,
-		tungstenite       :: { protocol::{ Role }                     } ,
-		tracing           :: { info, trace                            } ,
+		assert_matches        :: { assert_matches                                       } ,
+		futures               :: { executor::block_on, future::join, SinkExt, StreamExt } ,
+		futures_ringbuf       :: { Endpoint                                             } ,
+		futures_test::task    :: { noop_waker                                           } ,
+		pharos                :: { Channel                                              } ,
+		tracing               :: { info, trace                                          } ,
+		tungstenite::protocol :: { Role                                                 } ,
 	};
 }
-

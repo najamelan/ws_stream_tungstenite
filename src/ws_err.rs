@@ -3,8 +3,8 @@ use crate::{ import::* };
 
 /// The error type for errors happening in _ws_stream_tungstenite_.
 //
-#[ derive( Debug )            ]
-#[ non_exhaustive                    ]
+#[ derive( Debug ) ]
+#[ non_exhaustive ]
 #[ allow( variant_size_differences ) ]
 //
 pub enum WsErr
@@ -15,7 +15,7 @@ pub enum WsErr
 	{
 		/// The underlying error.
 		//
-		source: tungstenite::Error
+		source: tungstenite::Error,
 	},
 
 	/// An error from the underlying connection.
@@ -24,7 +24,7 @@ pub enum WsErr
 	{
 		/// The underlying error.
 		//
-		source: io::Error
+		source: io::Error,
 	},
 
 	/// A websocket protocol error. On read it means the remote didn't respect the websocket protocol.
@@ -55,12 +55,12 @@ impl std::error::Error for WsErr
 	{
 		match &self
 		{
-			WsErr::Tungstenite{ source } => Some(source),
-			WsErr::Io         { source } => Some(source),
+			WsErr::Tungstenite { source } => Some( source ) ,
+			WsErr::Io          { source } => Some( source ) ,
 
-			WsErr::Protocol     |
-			WsErr::ReceivedText |
-			WsErr::Closed       |
+			WsErr::Protocol      |
+			WsErr::ReceivedText  |
+			WsErr::Closed        |
 			WsErr::Unreachable  => None
 		}
 	}
@@ -74,50 +74,40 @@ impl fmt::Display for WsErr
 	{
 		match &self
 		{
-			WsErr::Tungstenite{ source } =>
-
-				write!( f, "A tungstenite error happened: {source}" ),
-
-			WsErr::Io{ source } =>
-
-				write!( f, "An io error happened: {source}" ),
-
-			WsErr::Protocol =>
-
-				write!( f, "The remote committed a websocket protocol violation." ),
-
-			WsErr::ReceivedText =>
-
-				write!( f, "The remote sent a Text message. Only Binary messages are accepted." ),
-
-			WsErr::Closed =>
-
-				write!( f, "The connection is already closed." ),
+			WsErr::Tungstenite { source } => write!( f, "A tungstenite error happened: {source}"                             ) ,
+			WsErr::Io          { source } => write!( f, "An io error happened: {source}"                                     ) ,
+			WsErr::Protocol               => write!( f, "The remote committed a websocket protocol violation."               ) ,
+			WsErr::ReceivedText           => write!( f, "The remote sent a Text message. Only Binary messages are accepted." ) ,
+			WsErr::Closed                 => write!( f, "The connection is already closed."                                  ) ,
 
 			WsErr::Unreachable =>
-
-				write!( f, "A bug in ws_stream_tungstenite caused an error variant that should be unreachable. Please report at github.com/najamelan/ws_stream_tungstenite/issues." ),
+			{
+				write!
+				(
+					f,
+					"A bug in ws_stream_tungstenite caused an error variant that should be unreachable. Please report at github.com/najamelan/ws_stream_tungstenite/issues."
+				)
+			}
 		}
 	}
 }
 
 
 
-impl From< TungErr > for WsErr
+impl From<TungErr> for WsErr
 {
 	fn from( inner: TungErr ) -> WsErr
 	{
 		match inner
 		{
-			TungErr::Protocol(_) => WsErr::Protocol              ,
-			source               => WsErr::Tungstenite{ source } ,
+			TungErr::Protocol(_) => WsErr::Protocol               ,
+			source               => WsErr::Tungstenite { source } ,
 		}
 	}
 }
 
 
-
-impl From< io::Error > for WsErr
+impl From<io::Error> for WsErr
 {
 	fn from( source: io::Error ) -> WsErr
 	{
@@ -126,16 +116,14 @@ impl From< io::Error > for WsErr
 }
 
 
-
-impl From< PharErr > for WsErr
+impl From<PharErr> for WsErr
 {
 	fn from( source: PharErr ) -> WsErr
 	{
 		match source.kind()
 		{
-			pharos::ErrorKind::Closed => WsErr::Closed,
-			_                         => WsErr::Unreachable,
+			pharos::ErrorKind::Closed => WsErr::Closed      ,
+			_                         => WsErr::Unreachable ,
 		}
 	}
 }
-

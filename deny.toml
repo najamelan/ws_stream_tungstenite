@@ -40,7 +40,11 @@ db-urls = [ "https://github.com/rustsec/advisory-db" ]
 # A list of advisory IDs to ignore. Note that ignored advisories will still
 # output a note when they are encountered.
 ignore = [
-    #"RUSTSEC-0000-0000",
+    # Only used by the tests and examples, through dev-dependencies, not by the published crate.
+    # 0.16 replaces these dev-dependencies, this patch release only fixes the stack overflow.
+    { id = "RUSTSEC-2026-0293", reason = "ringbuf, through the dev-dependency futures_ringbuf 0.4"            },
+    { id = "RUSTSEC-2025-0052", reason = "async-std is discontinued, dev-dependency for the async-std tests" },
+    { id = "RUSTSEC-2026-0441", reason = "pin-utils is unmaintained, only through dev-dependencies"         },
 ]
 # Threshold for security vulnerabilities, any vulnerability with a CVSS score
 # lower than the range specified will be ignored. Note that ignored advisories

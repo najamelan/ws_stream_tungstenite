@@ -124,7 +124,11 @@ impl Closer
 						{
 							ph.queue( WsEvent::Error(Arc::new(e.into())) );
 
+							// The frame wasn't sent, so don't flush: a successful flush must not
+							// make this look like the frame went out.
+							//
 							self.state = State::SinkError;
+							return Err(()).into();
 						}
 
 

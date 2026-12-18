@@ -94,24 +94,22 @@ This is the most basic idea (for client code):
 ```rust, no_run
 use
 {
-   ws_stream_tungstenite :: { *                  } ,
-   futures               :: { StreamExt          } ,
-   tracing               :: { *                  } ,
-   async_tungstenite     :: { accept_async       } ,
-   asynchronous_codec    :: { LinesCodec, Framed } ,
-   async_std             :: { net::TcpListener   } ,
+   ws_stream_tungstenite :: { *                                 } ,
+   futures               :: { StreamExt                         } ,
+   tracing               :: { *                                 } ,
+   async_tungstenite     :: { accept_async, tokio::TokioAdapter } ,
+   asynchronous_codec    :: { LinesCodec, Framed                } ,
+   tokio                 :: { net::TcpListener                  } ,
  };
 
-#[ async_std::main ]
+#[ tokio::main ]
 //
 async fn main() -> Result<(), std::io::Error>
 {
-   let     socket      = TcpListener::bind( "127.0.0.1:3012" ).await?;
-   let mut connections = socket.incoming();
-
-   let tcp = connections.next().await.expect( "1 connection" ).expect( "tcp connect" );
-   let s   = accept_async( tcp ).await.expect( "ws handshake" );
-   let ws  = WsStream::new( s );
+   let socket   = TcpListener::bind( "127.0.0.1:3012" ).await?;
+   let (tcp, _) = socket.accept().await?;
+   let s        = accept_async( TokioAdapter::new(tcp) ).await.expect( "ws handshake" );
+   let ws       = WsStream::new( s );
 
    // ws here is observable with pharos to detect non fatal errors and ping/close events, which cannot
    // be represented in the AsyncRead/Write API. See the events example in the repository.

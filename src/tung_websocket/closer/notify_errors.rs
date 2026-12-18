@@ -6,7 +6,7 @@ use crate::{ import::{ *, assert_matches }, tung_websocket::{ closer::Closer, no
 
 
 
-#[ async_std::test ]
+#[ tokio::test ]
 //
 async fn notify_errors()
 {

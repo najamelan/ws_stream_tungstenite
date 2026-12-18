@@ -237,7 +237,7 @@ mod tests
 
 	// verify state changes using an observer that provides back pressure
 	//
-	#[ async_std::test ]
+	#[ tokio::test ]
 	//
 	async fn notifier_state_observers()
 	{

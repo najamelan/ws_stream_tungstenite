@@ -82,8 +82,7 @@ dependencies:
 
 dev-dependencies:
 
-  async-std           : { version: ^1, features: [ attributes ] }
-  async-tungstenite   : { version: ^0.35, features: [ tokio-runtime, async-std-runtime, url ] }
+  async-tungstenite   : { version: ^0.35, features: [ tokio-runtime, url ] }
   assert_matches      : ^1
   async_progress      : ^0.3
   futures             : ^0.3
@@ -99,7 +98,6 @@ dev-dependencies:
 
   # tokio-stream        : { version: ^0.1, default-features: false, features: [] }
   url                 : ^2
-  pin-utils           : ^0.1
 
 
 build-dependencies:

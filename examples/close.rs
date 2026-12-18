@@ -2,23 +2,23 @@
 //
 use
 {
-	async_tungstenite     :: { accept_async, tokio::{ connect_async, TokioAdapter } } ,
-	asynchronous_codec    :: { Framed, LinesCodec                                   } ,
-	futures               :: { executor::block_on, future::{ ok, ready }, join      } ,
-	futures               :: { select, FutureExt, SinkExt, StreamExt, TryFutureExt  } ,
-	futures_timer         :: { Delay                                                } ,
-	pin_utils             :: { pin_mut                                              } ,
-	std::time             :: { Duration                                             } ,
-	tokio::net            :: { TcpListener                                          } ,
-	tracing               :: { *                                                    } ,
-	url                   :: { Url                                                  } ,
-	ws_stream_tungstenite :: { *                                                    } ,
+	async_tungstenite     :: { accept_async, tokio::{ connect_async, TokioAdapter }                             } ,
+	asynchronous_codec    :: { Framed, LinesCodec                                                               } ,
+	futures               :: { future::{ ok, ready }, join, select, FutureExt, SinkExt, StreamExt, TryFutureExt } ,
+	futures_timer         :: { Delay                                                                            } ,
+	std                   :: { pin::pin, time::Duration                                                         } ,
+	tokio::net            :: { TcpListener                                                                      } ,
+	tracing               :: { *                                                                                } ,
+	url                   :: { Url                                                                              } ,
+	ws_stream_tungstenite :: { *                                                                                } ,
 };
 
 
-fn main()
+#[ tokio::main ]
+//
+async fn main()
 {
-	block_on( async { join!( server(), client() ); } );
+	join!( server(), client() );
 }
 
 
@@ -167,11 +167,8 @@ async fn client()
 		// We want a future that ends when the stream ends, and that polls it in the mean time.
 		// We don't want to consider any more messages from the server though.
 		//
-		let stream_end = stream.for_each( |_| ready(()) ).fuse();
-		let timeout    = Delay::new( Duration::from_secs(1) ).fuse();
-
-		pin_mut!( timeout    );
-		pin_mut!( stream_end );
+		let mut stream_end = pin!( stream.for_each(|_| ready(())).fuse() );
+		let mut timeout    = pin!( Delay::new(Duration::from_secs(1)).fuse() );
 
 		// select over timer and end of stream
 		//

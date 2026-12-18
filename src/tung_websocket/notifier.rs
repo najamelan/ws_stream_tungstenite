@@ -165,12 +165,12 @@ impl Notifier
 						Err(()).into()
 					}
 
-					// We are really done
+					// Send the events that are still in the queue, if any.
 					//
 					Ok(()) =>
 					{
-						self.state = State::Ready;
-						Ok(()).into()
+						self.state = State::Pending;
+						self.run(cx)
 					}
 				}
 			}
@@ -286,6 +286,48 @@ mod tests
 		let evt = block_on( evts.next() );
 
 		assert_matches!( evt, Some(WsEvent::Ping(_)) );
+	}
+
+
+
+	// When flushing pharos returns pending, the events still in the queue must be delivered later.
+	//
+	#[ test ]
+	//
+	fn notifier_delivers_all_after_pending_flush()
+	{
+		let mut not  = Notifier::new();
+		let mut evts = not.observe( Channel::Bounded(1).into() ).expect( "observe" );
+		let     w    = noop_waker();
+		let mut cx   = Context::from_waker( &w );
+
+
+		for i in 0..3u8
+		{
+			not.queue( WsEvent::Ping(vec![i].into()) );
+		}
+
+
+		let mut received = Vec::new();
+
+
+		// Each round: run the notifier as the stream would when woken up, then read one event.
+		//
+		for _ in 0..10
+		{
+			let _ = not.run( &mut cx );
+
+			match evts.poll_next_unpin( &mut cx )
+			{
+				Poll::Ready( Some( WsEvent::Ping(b) ) ) => received.push( b[0] ) ,
+				Poll::Ready( other ) => panic!( "unexpected: {other:?}" )        ,
+				Poll::Pending        => {}
+			}
+		}
+
+
+		assert_eq!( received, vec![0, 1, 2]    );
+		assert_eq!( 0       , not.events.len() );
 	}
 
 

@@ -148,8 +148,11 @@ impl<S> TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send + Unpin
 
 		self.state.remove( State::CLOSER_PEND );
 
-		// Since closer might have queued events, before returning, make sure they are flushed.
+		// Since closer might have queued events, before returning, make sure they are flushed. The closer
+		// queues them on the notifier directly, so set the flag here.
 		//
+		self.state.insert( State::NOTIFIER_PEND );
+
 		Pin::new( self ).check_notify(cx)
 	}
 }

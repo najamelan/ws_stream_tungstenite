@@ -319,13 +319,11 @@ impl<S: Unpin> Stream for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Sen
 						}
 
 
-						// In principle this can fail. If the sendqueue of tungstenite is full, it will return
-						// an error and the close frame will stay in the Send future, or in the buffer of the
-						// compat sink, but the point is that it's impossible to create a full send queue with
-						// the API we provide.
+						// The remote violated the websocket protocol. Tell it why with close code 1002.
 						//
-						// On every call to write on WsStream, we create a full ws message and the poll_write
-						// only
+						// Errors from reading are only possible while the stream is open: async-tungstenite
+						// ends the stream after any error, so the close handshake can't be completed. The
+						// next poll delivers the event and returns None.
 						//
 						TungErr::Protocol( ref proto_err ) =>
 						{
@@ -336,14 +334,11 @@ impl<S: Unpin> Stream for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Sen
 
 							self.queue_event( WsEvent::Error( Arc::new( WsErr::from(err) )) );
 
-
-							// Continue to drive the event and the close handshake before returning.
-							//
 							continue
 						}
 
-						// This also means the remote sent a text message which isn't supported anyway, so we don't much care
-						// for the utf errors
+						// The remote sent a text message that isn't valid UTF-8. Text messages aren't supported
+						// anyway, so close with 1003. As for protocol errors, the stream ends after this.
 						//
 						TungErr::Utf8(_) =>
 						{
@@ -355,18 +350,21 @@ impl<S: Unpin> Stream for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Sen
 							//
 							ready!( self.as_mut().send_closeframe( CloseCode::Unsupported, string.into(), cx ) );
 
-							// Continue to drive the event and the close handshake before returning.
-							//
 							continue
 						}
 
 
-						// The capacity for the tungstenite read buffer is currently usize::max, and there is
-						// no way for clients to change that, so this should never happen.
+						// The remote sent a message or frame bigger than max_message_size or max_frame_size of the
+						// websocket config. RFC 6455 has close code 1009 for that.
 						//
-						TungErr::Capacity(_) =>
+						TungErr::Capacity( ref cap_err ) =>
 						{
+							// If this returns pending, we don't want to loop, the task will be woken up.
+							//
+							ready!( self.as_mut().send_closeframe( CloseCode::Size, cap_err.to_string().into(), cx ) );
+
 							self.queue_event( WsEvent::Error( Arc::new( WsErr::from(err) )) );
+
 							continue
 						}
 

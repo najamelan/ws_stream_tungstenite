@@ -27,7 +27,7 @@ package:
   # - `git tag x.x.x` with version number.
   # - `git push && git push --tags`
   #
-  version       : 0.16.0
+  version       : 0.16.1
   name          : ws_stream_tungstenite
   edition       : '2024'
   authors       : [ Naja Melan <najamelan@autistici.org> ]

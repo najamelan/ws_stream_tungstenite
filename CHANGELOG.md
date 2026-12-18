@@ -5,7 +5,15 @@
   [Unreleased]: https://github.com/najamelan/ws_stream_tungstenite/compare/release...dev
 
 
-## [0.16.0] - 2026-12-18
+## [0.16.1] - 2026-12-18
+
+  [0.16.1]: https://github.com/najamelan/ws_stream_tungstenite/compare/0.15.1...0.16.1
+
+  - The same code as 0.16.0. 0.16.0 is yanked because it was published from the wrong git commit, so the
+    repository didn't match the published crate. To upgrade from 0.15, see the changes of 0.16.0 below.
+
+
+## [0.16.0] - 2026-12-18 [YANKED]
 
   [0.16.0]: https://github.com/najamelan/ws_stream_tungstenite/compare/0.15.0...0.16.0
 

@@ -478,7 +478,8 @@ impl<S> Sink<Bytes> for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send 
 
 
 
-	/// Will resolve immediately. Keep polling the stream until it returns None. To make sure
+	/// Sends a close frame with [`CloseCode::Normal`] (1000), unless a close frame was already sent, eg.
+	/// in response to a close frame from the remote. Keep polling the stream until it returns None,
 	/// to keep the underlying connection alive until the close handshake is finished.
 	///
 	/// This will do a send under the hood, so the same errors as from start_send can occur here,
@@ -486,7 +487,50 @@ impl<S> Sink<Bytes> for TungWebSocket<S> where S: AsyncRead + AsyncWrite + Send 
 	//
 	fn poll_close( mut self: Pin<&mut Self>, cx: &mut Context<'_> ) -> Poll< Result<(), Self::Error> >
 	{
-		self.state.insert( State::SINK_CLOSED );
+		// If we were busy sending a close frame, first finish that.
+		//
+		ready!( self.as_mut().check_closer(cx) );
+
+		// Are there any events waiting for which we should inform observers?
+		//
+		ready!( self.as_mut().check_notify(cx) );
+
+
+		// Without a close code, the remote would see 1005 (no status received). RFC 6455 defines
+		// 1000 for a normal closure.
+		//
+		if !self.state.contains( State::SINK_CLOSED )
+		{
+			let ready = ready!( Pin::new(&mut self.inner).poll_ready(cx) );
+
+
+			let sent = ready.and_then( |()|
+			{
+				let frame = CloseFrame { code: CloseCode::Normal, reason: Utf8Bytes::default() };
+
+				Pin::new( &mut self.inner ).start_send( TungMessage::Close(Some(frame)) )
+			});
+
+
+			self.state.insert( State::SINK_CLOSED );
+
+			match sent
+			{
+				// A close frame was already sent, by us or by tungstenite in response to the remote.
+				// Tungstenite will not send a second one.
+				//
+				Ok ( ()                                                 )  |
+				Err( TungErr::Protocol(ProtocolError::SendAfterClosing) )  |
+				Err( TungErr::AlreadyClosed                             ) => {}
+
+				Err(e) =>
+				{
+					self.state.insert( State::STREAM_CLOSED );
+					return Err( to_io_error(e) ).into();
+				}
+			}
+		}
+
 
 		// We ignore closed errors since that's what we want, and because after calling this method
 		// the sender task can in any case be dropped, and verifying that the connection can actually

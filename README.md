@@ -158,8 +158,8 @@ Properly closing the connection with _ws_stream_tungstenite_ is pretty simple. I
 just polling the stream will make sure the connection is kept until the handshake is finished. When the stream
 returns `None`, you're good to drop it.
 
-If you want to initiate the close, call close on the sink. From then on, the situation is identical to above.
-Just poll the stream until it returns `None` and you're good to go.
+If you want to initiate the close, call close on the sink. This sends a close frame with code 1000 (normal closure).
+From then on, the situation is identical to above. Just poll the stream until it returns `None` and you're good to go.
 
 Tungstenite will return `None` on the client only when the server closes the underlying connection, so it will
 make sure you respect the websocket protocol.

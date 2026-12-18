@@ -17,6 +17,8 @@
     `ws.observe( ... )`.
   - update async_io_stream to 0.4. It no longer passes on empty websocket messages as an empty read,
     which meant the end of the stream to the reader.
+  - `close` sends close code 1000 (normal closure). It used to send a close frame without a code, which the
+    remote sees as 1005 (no status received). [#6](https://github.com/najamelan/ws_stream_tungstenite/issues/6)
 
 ### Fixed
 

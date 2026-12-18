@@ -51,6 +51,7 @@ mod import
 
 		tungstenite::
 		{
+			error    :: { ProtocolError                        } ,
 			protocol :: { frame::coding::CloseCode, CloseFrame } ,
 			Bytes                                                ,
 			Error   as TungErr                                   ,
